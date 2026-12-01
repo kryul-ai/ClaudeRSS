@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.165.0",
+    "feedparser>=6.0.14",
     "httpx>=0.29.0",
     "pydantic-settings>=2.16.3",
     "sqlmodel>=0.0.50",
@@ -51,6 +52,7 @@ pythonpath = ["src"]
 addopts = "-ra --allow-hosts=127.0.0.1,::1"
 markers = ["req(id): связь теста с требованием ТЗ (FR-xxx / NFR-xxx)"]
 asyncio_default_fixture_loop_scope = "function"
+asyncio_mode = "auto"
 
 [tool.coverage.run]
 source = ["src/app"]
@@ -65,6 +67,11 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-socket>=0.8.1",
     "pyyaml>=6.0.4",
+    "respx>=0.23.1",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]
+
+[[tool.mypy.overrides]]
+module = ["feedparser", "feedparser.*"]
+ignore_missing_imports = true

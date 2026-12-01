@@ -25,7 +25,7 @@
 
 **Выход:** пустой, но проверяемый каркас; CI зелёный.
 
-**Статус (2026-12-02): выполнено локально.** Бэкенд: ruff/mypy strict чисто, 29 тестов (покрытие 94 %), включая контрактный тест против `openapi.yaml`; `/api/v1/health`, RFC 9457, JSON-логи с маскированием секретов, токен API, миграция `0001_initial` (`app_user`). Фронтенд: Next.js 16.4 + типы из OpenAPI, lint/typecheck/build чисто; сквозной смок фронтенд → бэкенд пройден. CI-workflow (`.github/workflows/ci.yml`) ещё не запускался — нет удалённого репозитория.
+**Статус (2026-12-02): выполнено локально.** Бэкенд: ruff/mypy strict чисто, 29 тестов (покрытие 94 %), включая контрактный тест против `openapi.yaml`; `/api/v1/health`, RFC 9457, JSON-логи с маскированием секретов, токен API, миграция `0001_initial` (`app_user`). Фронтенд: Next.js 16.4 + типы из OpenAPI, lint/typecheck/build чисто; сквозной смок фронтенд → бэкенд пройден. CI на GitHub ([kryul-ai/ClaudeRSS](https://github.com/kryul-ai/ClaudeRSS)) зелёный с коммита `19c60f1`.
 
 ---
 
@@ -35,7 +35,7 @@
 
 | ID | Задача | Требования |
 |---|---|---|
-| T1.1 | Модели и миграции: app_user (seed id=1), source, fetch_run, article, article_state, rule, rule_hit, setting, job, job_state, job_source (+ FTS5); зависимость `current_user()` | §6.5, A-01 |
+| T1.1 | Модели и миграции: app_user (seed id=1), source, fetch_run, article, article_state, rule, rule_hit, setting, job, job_state, job_source; зависимость `current_user()`. FTS5 — вместе с поиском в T1.8 | §6.5, A-01 |
 | T1.2 | HTTP-загрузчик: conditional GET, лимиты, SSRF-защита, User-Agent | FR-002, NFR-023 |
 | T1.3 | Парсинг лент и нормализация (URL, дата, текст, язык, guid, хэши) | FR-006 |
 | T1.4 | Сервис сбора: ошибки, бэк-офф, статусы, история, ручной запуск, параллельность | FR-001, FR-003, FR-004, FR-005 |

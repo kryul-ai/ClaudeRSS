@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example Architecture Blog</title>
+    <link>https://blog.example.com/</link>
+    <language>en-us</language>
+    <item>
+      <title>Event-driven architecture in practice</title>
+      <link>https://blog.example.com/posts/eda/?utm_source=rss&amp;utm_medium=feed</link>
+      <guid isPermaLink="false">post-1001</guid>
+      <pubDate>Tue, 01 Dec 2026 10:00:00 +0300</pubDate>
+      <dc:creator>Jane Doe</dc:creator>
+      <category>architecture</category>
+      <category>events</category>
+      <description>Short teaser.</description>
+      <content:encoded><![CDATA[<p>Event-driven systems&nbsp;<b>decouple</b> producers.</p><script>track()</script><p>Second paragraph.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>No guid item</title>
+      <link>https://blog.example.com/posts/no-guid</link>
+      <pubDate>Mon, 30 Nov 2026 08:30:00 GMT</pubDate>
+      <description>&lt;p&gt;Escaped &amp;amp; HTML description&lt;/p&gt;</description>
+    </item>
+  </channel>
+</rss>
