@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title>Example Atom</title>
+  <link href="https://atom.example.org/"/>
+  <id>urn:example:atom</id>
+  <updated>2026-12-01T12:00:00Z</updated>
+  <entry>
+    <title type="html">Show HN: A tiny &lt;b&gt;LLM&lt;/b&gt; router</title>
+    <link rel="alternate" href="/2026/12/router"/>
+    <id>tag:atom.example.org,2026:router</id>
+    <published>2026-12-01T09:15:00+01:00</published>
+    <updated>2026-12-01T11:00:00Z</updated>
+    <author><name>Alex Smith</name></author>
+    <summary type="html">&lt;p&gt;A router for models.&lt;/p&gt;</summary>
+  </entry>
+</feed>
