@@ -15,6 +15,21 @@ export function formatAbsolute(iso: string): string {
   return absolute.format(new Date(iso));
 }
 
+const hourInZone = new Intl.DateTimeFormat("en-GB", {
+  hour: "numeric",
+  hourCycle: "h23",
+  timeZone: TIME_ZONE,
+});
+
+/** Приветствие по времени суток в часовом поясе приложения. */
+export function greeting(now: Date): string {
+  const hour = Number(hourInZone.format(now));
+  if (hour >= 5 && hour < 12) return "Доброе утро! ☀️";
+  if (hour >= 12 && hour < 18) return "Добрый день! 👋";
+  if (hour >= 18 && hour < 23) return "Добрый вечер! 🌇";
+  return "Доброй ночи! 🌙";
+}
+
 /** «5 минут назад», «3 часа назад», «вчера»… Вызывать только при рендере на запрос. */
 export function formatRelative(iso: string, now: Date): string {
   const diffSeconds = Math.round((new Date(iso).getTime() - now.getTime()) / 1000);
