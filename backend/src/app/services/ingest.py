@@ -4,7 +4,7 @@
 не блокировать event loop и обработку HTTP-запросов (NFR-005).
 
 Дедупликация: L1 по canonical_url, затем L2 по заголовку/тексту (app.dedup.l2).
-Правила, скоринг и вакансии подключаются следующими частями.
+Затем дешёвый скоринг (FR-054) и правила block/keep (FR-021). Вакансии — отдельной частью.
 """
 
 import asyncio
@@ -24,12 +24,16 @@ from app.core.defaults import (
     INITIAL_BACKFILL_DAYS,
     INITIAL_BACKFILL_MAX_ITEMS,
 )
-from app.db.models import Article, FetchRun, Source, utcnow
+from app.db.models import Article, FetchRun, RuleHit, Source, utcnow
 from app.dedup.l2 import DedupItem, L2Config, find_original
 from app.ingestion.errors import FetchError
 from app.ingestion.http import FeedFetcher, FetchResult
 from app.ingestion.normalize import NormalizedEntry, normalize_entry
 from app.ingestion.parser import ParsedFeed, parse_feed
+from app.rules.engine import ArticleFacts, decide
+from app.scoring.cheap import KeywordMatcher, ScoreInput, cheap_score
+from app.services.rules import load_active_rules
+from app.services.settings import get_interest_profile
 from app.services.source_health import HealthUpdate, after_failure, after_success
 
 logger = logging.getLogger(__name__)
@@ -62,6 +66,7 @@ class IngestResult:
     new_items: int = 0
     duplicates: int = 0
     skipped_old: int = 0
+    blocked: int = 0
     error_code: str | None = None
 
 
@@ -76,6 +81,7 @@ class _Parsed:
 class _BatchStats:
     new_items: int = 0
     duplicates: int = 0
+    blocked: int = 0
     skipped_old: int = 0
     warnings: list[str] = field(default_factory=list)
 
@@ -187,6 +193,7 @@ class Ingestor:
             new_items=stats.new_items,
             duplicates=stats.duplicates,
             skipped_old=stats.skipped_old,
+            blocked=stats.blocked,
         )
 
     def _start_run(self, source_id: int, trigger: str) -> SourceSnapshot | None:
@@ -258,6 +265,7 @@ class Ingestor:
             run.http_status = result.http_status
             run.new_items = stats.new_items
             run.duplicates = stats.duplicates
+            run.blocked = stats.blocked
             run.skipped_old = stats.skipped_old
             run.duration_ms = result.duration_ms
             run.warning = "; ".join(stats.warnings)[:2000] or None
@@ -310,6 +318,12 @@ class Ingestor:
         # L2 (FR-011): пул — оригиналы (не дубли) в окне вокруг дат пачки + принятые из пачки.
         pool, pool_articles = self._l2_pool(session, new_entries)
 
+        # Скоринг (FR-054) и правила (FR-021) — до L3 и LLM; профиль и правила — раз на пачку.
+        profile = get_interest_profile(session, source.user_id)
+        matcher = KeywordMatcher.from_keywords(profile.keywords)
+        rules = load_active_rules(session, source.user_id)
+        pending_hits: list[tuple[Article, int, str]] = []
+
         category = source.category if source.category != "jobs" else "other"
         intra_source = 0
         for index, entry in enumerate(sorted(new_entries, key=lambda e: e.published_at)):
@@ -333,6 +347,20 @@ class Ingestor:
                 published_estimated=entry.published_estimated,
                 fetched_at=now,
             )
+            score = cheap_score(
+                ScoreInput(
+                    title=entry.title,
+                    text=entry.content_text,
+                    tags=entry.feed_tags,
+                    source_weight=source.weight,
+                    published_at=entry.published_at,
+                ),
+                profile,
+                matcher,
+                now,
+            )
+            article.base_score = score
+            article.relevance_score = score  # до LLM-скоринга (итерация 2) итог = дешёвый
             if original is not None:
                 if original.id is None:
                     session.flush()
@@ -371,12 +399,47 @@ class Ingestor:
                 originals[entry.canonical_url] = article
                 pool.append(item)
                 pool_articles[item.key] = article
-                stats.new_items += 1
+                decision = decide(self._facts(article, entry, source), rules)
+                article.visibility = decision.visibility
+                article.blocked_reason = decision.blocked_reason
+                article.blocked_by_rule_id = decision.blocked_by_rule_id
+                pending_hits.extend((article, rule_id, action) for rule_id, action in decision.hits)
+                if decision.visibility == "blocked":
+                    stats.blocked += 1
+                else:
+                    stats.new_items += 1
             session.add(article)
+
+        if pending_hits:  # FR-023: журнал срабатываний (нужны id статей)
+            session.flush()
+            for hit_article, rule_id, action in pending_hits:
+                session.add(
+                    RuleHit(
+                        rule_id=rule_id,
+                        article_id=_required(hit_article.id, "article.id"),
+                        action=action,
+                        created_at=now,
+                    )
+                )
 
         if intra_source:
             stats.warnings.append(f"intra_source_duplicate: {intra_source}")
         return stats
+
+    @staticmethod
+    def _facts(article: Article, entry: NormalizedEntry, source: Source) -> ArticleFacts:
+        return ArticleFacts(
+            source_id=article.source_id,
+            title=entry.title,
+            url=entry.url,
+            content=entry.content_text,
+            author=entry.author,
+            category=article.category,
+            tags=tuple(entry.feed_tags),
+            source_name=source.name,
+            language=entry.language,
+            relevance_score=article.base_score,
+        )
 
     def _l2_pool(
         self, session: Session, entries: Sequence[NormalizedEntry]

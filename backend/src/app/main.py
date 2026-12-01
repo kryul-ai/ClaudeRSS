@@ -18,6 +18,7 @@ from app.db.models import utcnow
 from app.ingestion.http import FeedFetcher, create_http_client
 from app.scheduler import create_scheduler
 from app.services.ingest import Ingestor, recover_interrupted_runs
+from app.services.rules import seed_default_rules
 from app.services.seed import import_seed_sources
 from app.version import APP_VERSION
 
@@ -37,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.warning("interrupted fetch runs closed", extra={"count": interrupted})
         if settings.seed_on_startup and settings.seed_path.exists():
             import_seed_sources(engine, settings.seed_path)
+            seed_default_rules(engine, utcnow())  # FR-024 — после источников (arXiv keep-правило)
 
         http_client = create_http_client()
         fetcher = FeedFetcher(http_client, allow_private=settings.allow_private_sources)

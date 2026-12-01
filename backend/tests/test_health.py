@@ -9,6 +9,7 @@ from tests.conftest import SettingsFactory
 
 pytestmark = pytest.mark.req("FR-044")
 
+
 def _fake(prefix: str) -> str:
     # Значения генерируются на лету: в репозитории нет строк, похожих на настоящие ключи (gitleaks).
     return f"{prefix}{uuid.uuid4().hex}"

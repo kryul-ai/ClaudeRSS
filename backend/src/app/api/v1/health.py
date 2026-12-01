@@ -48,9 +48,7 @@ def get_health(
         return problem_response(503, "unavailable", "Database unavailable")
 
     db_path = sqlite_file_path(settings.database_url)
-    size_mb = (
-        round(db_path.stat().st_size / 1_048_576, 2) if db_path and db_path.exists() else None
-    )
+    size_mb = round(db_path.stat().st_size / 1_048_576, 2) if db_path and db_path.exists() else None
 
     with engine.connect() as conn:
         counts = dict(

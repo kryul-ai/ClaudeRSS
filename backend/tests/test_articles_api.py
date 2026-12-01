@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.db.models import OWNER_USER_ID, Article, ArticleState, Source
 from app.main import create_app
@@ -119,3 +119,53 @@ def test_articles_require_token_when_configured(make_settings: SettingsFactory) 
         assert client.get("/api/v1/articles").status_code == 401
         ok = client.get("/api/v1/articles", headers={"Authorization": f"Bearer {token}"})
         assert ok.status_code == 200
+
+
+def _set_scores(app: FastAPI, scores: dict[str, int]) -> None:
+    with Session(_engine(app)) as session:
+        for article in session.exec(select(Article)).all():
+            if article.guid in scores:
+                article.base_score = article.relevance_score = scores[article.guid]
+        session.commit()
+
+
+@pytest.mark.req("FR-054")
+def test_relevance_sort_with_cursor_and_min_score(client: TestClient, app: FastAPI) -> None:
+    seed(app)
+    _set_scores(app, {"a1": 40, "a2": 90, "r1": 40})
+
+    seen: list[str] = []
+    cursor = None
+    for _ in range(5):
+        url = "/api/v1/articles?sort=relevance_desc&limit=1" + (
+            f"&cursor={cursor}" if cursor else ""
+        )
+        page = client.get(url).json()
+        seen += [i["title"] for i in page["items"]]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    # 90 первым; при равной оценке — более свежая (a1 опубликована раньше r1 по времени ближе)
+    assert seen == ["Title a2", "Title a1", "Title r1"]
+
+    high = client.get("/api/v1/articles?min_score=50").json()["items"]
+    assert [i["title"] for i in high] == ["Title a2"]
+
+
+@pytest.mark.req("FR-023")
+def test_visibility_filter_shows_blocked_and_hidden(client: TestClient, app: FastAPI) -> None:
+    seed(app)
+    with Session(_engine(app)) as session:
+        art = session.exec(select(Article).where(Article.guid == "a2")).one()
+        art.visibility, art.blocked_reason = "blocked", "no_keep_match"
+        session.commit()
+
+    visible = [i["title"] for i in client.get("/api/v1/articles").json()["items"]]
+    blocked = client.get("/api/v1/articles?visibility=blocked").json()["items"]
+    hidden = client.get("/api/v1/articles?visibility=hidden").json()["items"]
+    every = client.get("/api/v1/articles?visibility=all").json()["items"]
+
+    assert "Title a2" not in visible
+    assert [(i["title"], i["visibility"]) for i in blocked] == [("Title a2", "blocked")]
+    assert [(i["title"], i["visibility"]) for i in hidden] == [("Title h1", "hidden")]
+    assert len(every) == 4
