@@ -1,60 +1,86 @@
-import { Copy, ExternalLink } from "lucide-react";
+import { ArrowUpRight, Layers } from "lucide-react";
 
-import type { ArticleCategory, ArticleListItem } from "@/lib/api/server";
+import type { ArticleListItem } from "@/lib/api/server";
+import { CATEGORY_LABELS, CATEGORY_STYLE } from "@/lib/categories";
 import { formatAbsolute, formatRelative } from "@/lib/format";
 
-export const CATEGORY_LABELS: Record<ArticleCategory, string> = {
-  architecture: "Архитектура",
-  ai: "ИИ",
-  other: "Прочее",
-};
+const URL_RE = /\bhttps?:\/\/\S+/g;
+// Служебные подписи агрегаторов (hnrss): «Article URL:», «Comments URL:», «Points: 140», «# Comments: 52».
+const SERVICE_LABELS_RE = /\b(?:article url|comments url):|\bpoints:\s*\d+|#\s*comments:\s*\d+/gi;
+const MIN_READABLE_CHARS = 40;
 
-const CATEGORY_STYLES: Record<ArticleCategory, string> = {
-  architecture: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
-  ai: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300",
-  other: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-};
+/** Анонс без голых ссылок и служебных меток; null, если читать по сути нечего. */
+export function readableExcerpt(text: string | undefined): string | null {
+  if (!text) return null;
+  const cleaned = text.replace(URL_RE, " ").replace(SERVICE_LABELS_RE, " ").replace(/\s+/g, " ").trim();
+  return cleaned.length >= MIN_READABLE_CHARS ? cleaned : null;
+}
 
+/**
+ * Одна карточка для обоих видов: в ленте (телефон/планшет) — строка списка,
+ * в плитке (ноутбук) — ячейка сетки на всю высоту ряда.
+ */
 export function ArticleCard({ article, now }: { article: ArticleListItem; now: Date }) {
+  const style = CATEGORY_STYLE[article.category];
+  const excerpt = readableExcerpt(article.excerpt);
   // Контент лент — недоверенный: выводится только как текст (NFR-026).
   return (
-    <article className="rounded-lg border border-zinc-200 p-4 transition-colors hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700">
-      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
-        <span className={`rounded px-1.5 py-0.5 font-medium ${CATEGORY_STYLES[article.category]}`}>
-          {CATEGORY_LABELS[article.category]}
-        </span>
-        <span className="font-medium text-zinc-700 dark:text-zinc-300">{article.source.name}</span>
-        <span aria-hidden>·</span>
-        <time dateTime={article.published_at} title={formatAbsolute(article.published_at)}>
-          {formatRelative(article.published_at, now)}
-        </time>
-        {article.duplicates_count > 0 && (
-          <span
-            className="inline-flex items-center gap-1"
-            title="Эта же публикация найдена в других источниках"
-          >
-            <Copy aria-hidden className="size-3" />
-            ещё {article.duplicates_count}
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white/90 shadow-sm ring-1 ring-rose-100 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-rose-200/60 dark:bg-white/5 dark:ring-white/10 dark:hover:shadow-fuchsia-950/40">
+      <div aria-hidden className={`h-1.5 bg-gradient-to-r ${style.stripe}`} />
+      <div className="flex flex-1 flex-col gap-2 p-4 desktop:p-5">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className={`rounded-full px-2.5 py-0.5 font-semibold shadow-sm ${style.chip}`}>
+            {CATEGORY_LABELS[article.category]}
           </span>
+          <time
+            dateTime={article.published_at}
+            title={formatAbsolute(article.published_at)}
+            className="text-zinc-600 dark:text-zinc-400"
+          >
+            {formatRelative(article.published_at, now)}
+          </time>
+        </div>
+
+        <h2 className="text-base font-bold leading-snug text-zinc-900 wrap-anywhere desktop:text-lg dark:text-zinc-50">
+          <a
+            href={article.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="decoration-rose-400 decoration-2 underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+          >
+            {/* Растягиваем ссылку на всю карточку: кликабельна вся плитка. */}
+            <span aria-hidden className="absolute inset-0" />
+            {article.title}
+            <span className="sr-only"> (откроется в новой вкладке)</span>
+          </a>
+        </h2>
+
+        {excerpt && (
+          <p className="line-clamp-3 text-sm leading-relaxed text-zinc-700 wrap-anywhere desktop:line-clamp-4 dark:text-zinc-300">
+            {excerpt}
+          </p>
         )}
+
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-xs">
+          <span className="truncate font-semibold text-rose-700 dark:text-rose-300">
+            {article.source.name}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {article.duplicates_count > 0 && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
+                title="Эта же публикация найдена в других источниках"
+              >
+                <Layers aria-hidden className="size-3" />+{article.duplicates_count}
+              </span>
+            )}
+            <ArrowUpRight
+              aria-hidden
+              className="size-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-rose-600"
+            />
+          </span>
+        </div>
       </div>
-      <h2 className="text-base font-semibold leading-snug">
-        <a
-          href={article.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:underline"
-        >
-          {article.title}
-          <ExternalLink aria-hidden className="ml-1 inline size-3.5 align-baseline text-zinc-400" />
-          <span className="sr-only"> (откроется в новой вкладке)</span>
-        </a>
-      </h2>
-      {article.excerpt && (
-        <p className="mt-1.5 line-clamp-3 text-sm text-zinc-600 dark:text-zinc-400">
-          {article.excerpt}
-        </p>
-      )}
     </article>
   );
 }
