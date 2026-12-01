@@ -241,6 +241,86 @@ async def test_same_url_from_two_sources_is_l1_duplicate(
     assert original.duplicate_of_id is None
 
 
+def rss_titled(items: list[tuple[str, str, str, datetime]]) -> bytes:
+    """items: (guid, link, title, published)."""
+    body = "".join(
+        f"<item><title>{title}</title><link>{link}</link><guid>{guid}</guid>"
+        f"<pubDate>{format_datetime(published)}</pubDate></item>"
+        for guid, link, title, published in items
+    )
+    head = '<?xml version="1.0"?><rss version="2.0"><channel><title>F</title>'
+    return f"{head}{body}</channel></rss>".encode()
+
+
+@pytest.mark.req("FR-011")
+@respx.mock
+async def test_same_title_different_url_is_l2_duplicate(
+    engine: Engine, ingestor: Ingestor, clock: Clock
+) -> None:
+    a = add_source(engine, FEED_A)
+    b = add_source(engine, FEED_B)
+    t = NOW - timedelta(hours=1)
+    respx.get(FEED_A).respond(
+        200,
+        content=rss_titled(
+            [("a1", "https://blog.test/cellgemma", "CellGemma: Predicting cell responses", t)]
+        ),
+    )
+    respx.get(FEED_B).respond(
+        200,
+        content=rss_titled(
+            [
+                ("b1", "https://news.test/item?id=1", "CellGemma: predicting cell responses!", t),
+                ("b2", "https://news.test/item?id=2", "Kubernetes 1.41 released", t),
+            ]
+        ),
+    )
+
+    await ingestor.ingest_source(a)
+    clock.now = NOW + timedelta(minutes=5)
+    result = await ingestor.ingest_source(b)
+
+    by_guid = {x.guid: x for x in articles(engine)}
+    assert result.duplicates == 1 and result.new_items == 1
+    assert by_guid["b1"].dedup_level == "L2"
+    assert by_guid["b1"].duplicate_of_id == by_guid["a1"].id
+    assert by_guid["b2"].duplicate_of_id is None
+
+
+@pytest.mark.req("FR-012")
+@respx.mock
+async def test_same_title_twice_in_one_feed_is_flagged(engine: Engine, ingestor: Ingestor) -> None:
+    sid = add_source(engine, FEED_A)
+    respx.get(FEED_A).respond(
+        200,
+        content=rss_titled(
+            [
+                (
+                    "1",
+                    "https://news.test/item?id=1",
+                    "Michael Caine has died",
+                    NOW - timedelta(hours=2),
+                ),
+                (
+                    "2",
+                    "https://news.test/item?id=2",
+                    "Michael Caine has died",
+                    NOW - timedelta(hours=1),
+                ),
+            ]
+        ),
+    )
+
+    result = await ingestor.ingest_source(sid)
+
+    first, second = articles(engine)
+    assert (result.new_items, result.duplicates) == (1, 1)
+    assert second.duplicate_of_id == first.id and second.dedup_level == "L2"
+    with Session(engine) as session:
+        run = session.exec(select(FetchRun)).one()
+    assert run.warning is not None and "intra_source_duplicate: 1" in run.warning
+
+
 @pytest.mark.req("FR-004")
 @respx.mock
 async def test_concurrent_run_for_same_source_is_skipped(

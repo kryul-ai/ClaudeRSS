@@ -3,7 +3,8 @@
 Сеть — асинхронно; работа с SQLite и CPU-обработка — в потоках (asyncio.to_thread), чтобы
 не блокировать event loop и обработку HTTP-запросов (NFR-005).
 
-Сквозной срез: дедуп L2, правила, скоринг и вакансии подключаются следующими частями.
+Дедупликация: L1 по canonical_url, затем L2 по заголовку/тексту (app.dedup.l2).
+Правила, скоринг и вакансии подключаются следующими частями.
 """
 
 import asyncio
@@ -12,7 +13,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import Engine, update
+from sqlalchemy import Engine, func, update
+from sqlalchemy import select as sa_select
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, or_, select
 
@@ -23,6 +25,7 @@ from app.core.defaults import (
     INITIAL_BACKFILL_MAX_ITEMS,
 )
 from app.db.models import Article, FetchRun, Source, utcnow
+from app.dedup.l2 import DedupItem, L2Config, find_original
 from app.ingestion.errors import FetchError
 from app.ingestion.http import FeedFetcher, FetchResult
 from app.ingestion.normalize import NormalizedEntry, normalize_entry
@@ -101,10 +104,17 @@ def select_backfill(
 
 
 class Ingestor:
-    def __init__(self, engine: Engine, fetcher: FeedFetcher, clock: Clock = utcnow) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        fetcher: FeedFetcher,
+        clock: Clock = utcnow,
+        l2_config: L2Config | None = None,
+    ) -> None:
         self._engine = engine
         self._fetcher = fetcher
         self._clock = clock
+        self._l2_config = l2_config or L2Config()
 
     # ------------------------------------------------------------------ планирование
 
@@ -297,9 +307,12 @@ class Ingestor:
         ).all():
             originals.setdefault(article.canonical_url, article)
 
+        # L2 (FR-011): пул — оригиналы (не дубли) в окне вокруг дат пачки + принятые из пачки.
+        pool, pool_articles = self._l2_pool(session, new_entries)
+
         category = source.category if source.category != "jobs" else "other"
         intra_source = 0
-        for entry in sorted(new_entries, key=lambda e: e.published_at):
+        for index, entry in enumerate(sorted(new_entries, key=lambda e: e.published_at)):
             original = originals.get(entry.canonical_url)
             article = Article(
                 source_id=source_id,
@@ -328,14 +341,79 @@ class Ingestor:
                 stats.duplicates += 1
                 if original.source_id == source_id:
                     intra_source += 1  # FR-012: аномалия фида
+                session.add(article)
+                continue
+
+            item = DedupItem(
+                key=-(index + 1),  # временный ключ: id появится после flush
+                source_id=source_id,
+                title_normalized=entry.title_normalized,
+                simhash=entry.simhash,
+                content_hash=entry.content_hash,
+                text_chars=len(entry.content_text),
+                published_at=entry.published_at,
+            )
+            match = find_original(item, pool, self._l2_config)
+            if match is not None:
+                candidate, _reason = match
+                if candidate.key > 0:
+                    article.duplicate_of_id = candidate.key
+                else:
+                    batch_original = pool_articles[candidate.key]
+                    if batch_original.id is None:
+                        session.flush()
+                    article.duplicate_of_id = batch_original.id
+                article.dedup_level = "L2"
+                stats.duplicates += 1
+                if candidate.source_id == source_id:
+                    intra_source += 1
             else:
                 originals[entry.canonical_url] = article
+                pool.append(item)
+                pool_articles[item.key] = article
                 stats.new_items += 1
             session.add(article)
 
         if intra_source:
             stats.warnings.append(f"intra_source_duplicate: {intra_source}")
         return stats
+
+    def _l2_pool(
+        self, session: Session, entries: Sequence[NormalizedEntry]
+    ) -> tuple[list[DedupItem], dict[int, Article]]:
+        window = self._l2_config.window
+        low = min(e.published_at for e in entries) - window
+        high = max(e.published_at for e in entries) + window
+        rows = session.execute(
+            sa_select(
+                col(Article.id),
+                col(Article.source_id),
+                col(Article.title_normalized),
+                col(Article.simhash),
+                col(Article.content_hash),
+                func.length(func.coalesce(col(Article.content_text), "")),
+                col(Article.published_at),
+            )
+            .where(
+                col(Article.duplicate_of_id).is_(None),
+                col(Article.published_at) >= low,
+                col(Article.published_at) <= high,
+            )
+            .order_by(col(Article.fetched_at), col(Article.id))
+        ).all()
+        pool = [
+            DedupItem(
+                key=row[0],
+                source_id=row[1],
+                title_normalized=row[2],
+                simhash=row[3],
+                content_hash=row[4],
+                text_chars=int(row[5] or 0),
+                published_at=row[6],
+            )
+            for row in rows
+        ]
+        return pool, {}
 
     def _finish_not_modified(self, snapshot: SourceSnapshot, result: FetchResult) -> None:
         now = self._clock()
