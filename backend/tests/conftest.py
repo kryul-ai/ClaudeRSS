@@ -20,6 +20,8 @@ def make_settings(tmp_path: Path) -> SettingsFactory:
         values: dict[str, Any] = {
             "app_env": "test",
             "database_url": f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
+            "scheduler_enabled": False,
+            "seed_on_startup": False,
         }
         values.update(overrides)
         return Settings(_env_file=None, **values)  # type: ignore[call-arg]

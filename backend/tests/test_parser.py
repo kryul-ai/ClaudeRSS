@@ -54,6 +54,12 @@ def test_valid_feed_with_base_url_has_no_spurious_warning(content_type: str | No
     assert feed.warning is None
 
 
+def test_base_url_does_not_rewrite_non_url_guid() -> None:
+    # Регрессия: с content-location feedparser превращал guid "post-1001" в абсолютный URL.
+    feed = parse_feed(_load("rss2.xml"), base_url="https://blog.example.com/feed")
+    assert feed.entries[0].guid == "post-1001"
+
+
 def test_rdf_feed_like_arxiv() -> None:
     feed = parse_feed(_load("rdf.xml"))
 

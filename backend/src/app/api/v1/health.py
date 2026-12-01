@@ -3,19 +3,21 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, func, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import col, select
 
 from app.api.deps import SettingsDep, get_engine
 from app.core.errors import problem_response
 from app.db.engine import sqlite_file_path
+from app.db.models import Source
+from app.scheduler import scheduler_health
 from app.schemas.health import (
     DbHealth,
     Health,
     LlmHealth,
-    SchedulerHealth,
     SourcesHealth,
     TelegramHealth,
 )
@@ -34,6 +36,7 @@ router = APIRouter(tags=["health"])
     responses={503: {"model": Problem, "description": "Service unavailable"}},
 )
 def get_health(
+    request: Request,
     settings: SettingsDep,
     engine: Annotated[Engine, Depends(get_engine)],
 ) -> Health | JSONResponse:
@@ -49,12 +52,21 @@ def get_health(
         round(db_path.stat().st_size / 1_048_576, 2) if db_path and db_path.exists() else None
     )
 
-    # Итерация 0: планировщик, источники и очередь LLM ещё не реализованы — нулевые значения.
+    with engine.connect() as conn:
+        counts = dict(
+            conn.execute(
+                select(Source.status, func.count())
+                .where(col(Source.deleted_at).is_(None))
+                .group_by(Source.status)
+            ).all()
+        )
+
+    # Очередь LLM появится в итерации 2.
     return Health(
         status="ok",
         version=APP_VERSION,
         db=DbHealth(ok=True, size_mb=size_mb),
-        scheduler=SchedulerHealth(running=False),
+        scheduler=scheduler_health(request.app.state.scheduler),
         llm=LlmHealth(
             configured=settings.llm_configured,
             model=settings.llm_model,
@@ -64,6 +76,10 @@ def get_health(
             configured=settings.telegram_configured,
             jobs_chat_configured=settings.telegram_jobs_chat_id is not None,
         ),
-        sources=SourcesHealth(),
+        sources=SourcesHealth(
+            ok=counts.get("ok", 0),
+            degraded=counts.get("degraded", 0),
+            disabled=counts.get("disabled", 0),
+        ),
         summary_queue=0,
     )

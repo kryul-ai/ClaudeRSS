@@ -14,6 +14,11 @@ from app.core.logging import configure_logging
 from app.core.request_id import REQUEST_ID_HEADER, RequestIdMiddleware
 from app.db.engine import create_db_engine
 from app.db.migrate import upgrade_to_head
+from app.db.models import utcnow
+from app.ingestion.http import FeedFetcher, create_http_client
+from app.scheduler import create_scheduler
+from app.services.ingest import Ingestor, recover_interrupted_runs
+from app.services.seed import import_seed_sources
 from app.version import APP_VERSION
 
 logger = logging.getLogger(__name__)
@@ -27,9 +32,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         upgrade_to_head(engine)
+        interrupted = recover_interrupted_runs(engine, utcnow())
+        if interrupted:
+            logger.warning("interrupted fetch runs closed", extra={"count": interrupted})
+        if settings.seed_on_startup and settings.seed_path.exists():
+            import_seed_sources(engine, settings.seed_path)
+
+        http_client = create_http_client()
+        fetcher = FeedFetcher(http_client, allow_private=settings.allow_private_sources)
+        app.state.ingestor = Ingestor(engine, fetcher)
+        if settings.scheduler_enabled:
+            app.state.scheduler = create_scheduler(app.state.ingestor)
+            app.state.scheduler.start()
+
         logger.info("startup complete", extra={"env": settings.app_env, "version": APP_VERSION})
-        yield
-        engine.dispose()
+        try:
+            yield
+        finally:
+            if app.state.scheduler is not None:
+                app.state.scheduler.shutdown(wait=False)
+            await http_client.aclose()
+            engine.dispose()
 
     is_dev = settings.app_env == "development"
     app = FastAPI(
@@ -42,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.scheduler = None
 
     app.add_middleware(
         CORSMiddleware,
