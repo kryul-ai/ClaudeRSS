@@ -14,9 +14,11 @@ from app.core.config import Settings
 from app.core.defaults import INITIAL_BACKFILL_MAX_ITEMS
 from app.db.engine import create_db_engine
 from app.db.migrate import upgrade_to_head
-from app.db.models import Article, FetchRun, Source
+from app.db.models import OWNER_USER_ID, Article, FetchRun, Rule, RuleHit, Source
 from app.ingestion.http import FeedFetcher, create_http_client
+from app.scoring.cheap import InterestProfile
 from app.services.ingest import Ingestor, recover_interrupted_runs
+from app.services.settings import set_interest_profile
 
 NOW = datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
 FEED_A = "https://a.example.com/feed"
@@ -319,6 +321,73 @@ async def test_same_title_twice_in_one_feed_is_flagged(engine: Engine, ingestor:
     with Session(engine) as session:
         run = session.exec(select(FetchRun)).one()
     assert run.warning is not None and "intra_source_duplicate: 1" in run.warning
+
+
+@pytest.mark.req("FR-021")
+@respx.mock
+async def test_block_rule_hides_article_and_records_hit(engine: Engine, ingestor: Ingestor) -> None:
+    sid = add_source(engine, FEED_A)
+    with Session(engine) as session:
+        rule = Rule(
+            name="no webinars",
+            type="block",
+            conditions=[{"field": "title", "operator": "regex", "value": r"(?i)\bwebinar\b"}],
+        )
+        session.add(rule)
+        session.commit()
+        rule_id = rule.id
+    t = NOW - timedelta(hours=1)
+    respx.get(FEED_A).respond(
+        200,
+        content=rss_titled(
+            [
+                ("1", "https://a.example.com/1", "Join our Webinar on Kafka", t),
+                ("2", "https://a.example.com/2", "Kafka internals explained", t),
+            ]
+        ),
+    )
+
+    result = await ingestor.ingest_source(sid)
+
+    by_guid = {a.guid: a for a in articles(engine)}
+    assert (result.new_items, result.blocked) == (1, 1)
+    assert by_guid["1"].visibility == "blocked"
+    assert (by_guid["1"].blocked_reason, by_guid["1"].blocked_by_rule_id) == ("rule", rule_id)
+    assert by_guid["2"].visibility == "visible"
+    with Session(engine) as session:
+        hits = session.exec(select(RuleHit)).all()
+        run = session.exec(select(FetchRun)).one()
+    assert [(h.rule_id, h.article_id, h.action) for h in hits] == [
+        (rule_id, by_guid["1"].id, "block")
+    ]
+    assert run.blocked == 1
+
+
+@pytest.mark.req("FR-054")
+@respx.mock
+async def test_articles_are_scored_with_interest_profile(
+    engine: Engine, ingestor: Ingestor
+) -> None:
+    sid = add_source(engine, FEED_A)
+    with Session(engine) as session:
+        set_interest_profile(session, OWNER_USER_ID, InterestProfile(keywords=["Claude"]), NOW)
+        session.commit()
+    t = NOW - timedelta(hours=1)
+    respx.get(FEED_A).respond(
+        200,
+        content=rss_titled(
+            [
+                ("1", "https://a.example.com/1", "What's new in Claude", t),
+                ("2", "https://a.example.com/2", "Gardening tips", t),
+            ]
+        ),
+    )
+
+    await ingestor.ingest_source(sid)
+
+    by_guid = {a.guid: a for a in articles(engine)}
+    assert by_guid["1"].base_score > by_guid["2"].base_score
+    assert by_guid["1"].relevance_score == by_guid["1"].base_score
 
 
 @pytest.mark.req("FR-004")

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock, Flame, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { ArticleCard } from "@/components/article-card";
@@ -18,9 +18,16 @@ function parseCategory(value: string | undefined): ArticleCategory | undefined {
   return CATEGORIES.find((c) => c === value);
 }
 
-function feedHref(category: ArticleCategory | undefined, cursor?: string): string {
+type Sort = "published_desc" | "relevance_desc";
+
+function parseSort(value: string | undefined): Sort {
+  return value === "relevance" ? "relevance_desc" : "published_desc";
+}
+
+function feedHref(category: ArticleCategory | undefined, sort: Sort, cursor?: string): string {
   const params = new URLSearchParams();
   if (category) params.set("category", category);
+  if (sort === "relevance_desc") params.set("sort", "relevance");
   if (cursor) params.set("cursor", cursor);
   const query = params.toString();
   return query ? `/?${query}` : "/";
@@ -30,11 +37,12 @@ type LoadResult = { ok: true; page: ArticlePage } | { ok: false; reason: string 
 
 async function loadArticles(
   category: ArticleCategory | undefined,
+  sort: Sort,
   cursor: string | undefined,
 ): Promise<LoadResult> {
   try {
     const { data, error, response } = await backendClient().GET("/articles", {
-      params: { query: { category, cursor, limit: PAGE_SIZE } },
+      params: { query: { category, sort, cursor, limit: PAGE_SIZE } },
     });
     if (data) return { ok: true, page: data };
     return { ok: false, reason: error?.detail ?? `HTTP ${response.status}` };
@@ -46,11 +54,11 @@ async function loadArticles(
 const TAB_BASE =
   "rounded-full border px-4 py-1.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500";
 
-function Tabs({ active }: { active: ArticleCategory | undefined }) {
+function Tabs({ active, sort }: { active: ArticleCategory | undefined; sort: Sort }) {
   return (
     <nav aria-label="Категории" className="flex flex-wrap gap-2">
       <Link
-        href={feedHref(undefined)}
+        href={feedHref(undefined, sort)}
         aria-current={active === undefined ? "page" : undefined}
         className={`${TAB_BASE} ${
           active === undefined
@@ -66,11 +74,43 @@ function Tabs({ active }: { active: ArticleCategory | undefined }) {
         return (
           <Link
             key={c}
-            href={feedHref(c)}
+            href={feedHref(c, sort)}
             aria-current={isActive ? "page" : undefined}
             className={`${TAB_BASE} ${isActive ? `${style.tabActive} shadow-md` : `bg-white/70 dark:bg-transparent ${style.tab}`}`}
           >
             {CATEGORY_LABELS[c]}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+const SORT_BASE =
+  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500";
+
+function SortSwitch({ category, sort }: { category: ArticleCategory | undefined; sort: Sort }) {
+  const options: { value: Sort; label: string; Icon: typeof Clock }[] = [
+    { value: "published_desc", label: "Свежие", Icon: Clock },
+    { value: "relevance_desc", label: "Интересные", Icon: Flame },
+  ];
+  return (
+    <nav aria-label="Сортировка" className="inline-flex gap-1 rounded-full bg-white/70 p-1 ring-1 ring-rose-200 dark:bg-white/5 dark:ring-white/10">
+      {options.map(({ value, label, Icon }) => {
+        const isActive = value === sort;
+        return (
+          <Link
+            key={value}
+            href={feedHref(category, value)}
+            aria-current={isActive ? "page" : undefined}
+            className={`${SORT_BASE} ${
+              isActive
+                ? "bg-gradient-to-r from-rose-600 to-violet-700 text-white shadow-sm"
+                : "text-rose-800 hover:bg-rose-50 dark:text-rose-200 dark:hover:bg-rose-950"
+            }`}
+          >
+            <Icon aria-hidden className="size-4" />
+            {label}
           </Link>
         );
       })}
@@ -84,8 +124,9 @@ const LAYOUT = "flex flex-col gap-4 desktop:grid desktop:grid-cols-2 desktop:gap
 export async function Feed({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const category = parseCategory(single(params.category));
+  const sort = parseSort(single(params.sort));
   const cursor = single(params.cursor);
-  const result = await loadArticles(category, cursor);
+  const result = await loadArticles(category, sort, cursor);
   const now = new Date();
 
   return (
@@ -99,7 +140,10 @@ export async function Feed({ searchParams }: { searchParams: Promise<SearchParam
         </p>
       </div>
 
-      <Tabs active={category} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs active={category} sort={sort} />
+        <SortSwitch category={category} sort={sort} />
+      </div>
 
       {!result.ok ? (
         <p
@@ -130,7 +174,7 @@ export async function Feed({ searchParams }: { searchParams: Promise<SearchParam
           <div className="flex items-center justify-between gap-4">
             {cursor ? (
               <Link
-                href={feedHref(category)}
+                href={feedHref(category, sort)}
                 className="inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-950"
               >
                 <ArrowLeft aria-hidden className="size-4" />К свежим
@@ -140,7 +184,7 @@ export async function Feed({ searchParams }: { searchParams: Promise<SearchParam
             )}
             {result.page.next_cursor && (
               <Link
-                href={feedHref(category, result.page.next_cursor)}
+                href={feedHref(category, sort, result.page.next_cursor)}
                 className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-600 to-violet-700 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-300/50 transition hover:shadow-lg hover:brightness-110 dark:shadow-none"
               >
                 Показать ещё

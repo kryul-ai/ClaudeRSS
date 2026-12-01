@@ -1,4 +1,4 @@
-import { ArrowUpRight, Layers } from "lucide-react";
+import { ArrowUpRight, Flame, Layers, Sparkles } from "lucide-react";
 
 import type { ArticleListItem } from "@/lib/api/server";
 import { CATEGORY_LABELS, CATEGORY_STYLE } from "@/lib/categories";
@@ -14,6 +14,28 @@ export function readableExcerpt(text: string | undefined): string | null {
   if (!text) return null;
   const cleaned = text.replace(URL_RE, " ").replace(SERVICE_LABELS_RE, " ").replace(/\s+/g, " ").trim();
   return cleaned.length >= MIN_READABLE_CHARS ? cleaned : null;
+}
+
+const VERY_INTERESTING = 70;
+const INTERESTING = 45;
+
+/** Оценка релевантности по профилю интересов (FR-054); низкие оценки не показываем. */
+function InterestBadge({ score }: { score: number | null | undefined }) {
+  if (score == null || score < INTERESTING) return null;
+  const hot = score >= VERY_INTERESTING;
+  return (
+    <span
+      title={`Релевантность ${score} из 100 — по вашему профилю интересов`}
+      className={
+        hot
+          ? "ml-auto inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-600 to-fuchsia-700 px-2 py-0.5 font-semibold text-white"
+          : "ml-auto inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
+      }
+    >
+      {hot ? <Flame aria-hidden className="size-3" /> : <Sparkles aria-hidden className="size-3" />}
+      {hot ? "Очень интересно" : "Интересно"}
+    </span>
+  );
 }
 
 /**
@@ -39,6 +61,7 @@ export function ArticleCard({ article, now }: { article: ArticleListItem; now: D
           >
             {formatRelative(article.published_at, now)}
           </time>
+          <InterestBadge score={article.relevance_score} />
         </div>
 
         <h2 className="text-base font-bold leading-snug text-zinc-900 wrap-anywhere desktop:text-lg dark:text-zinc-50">
