@@ -1,0 +1,32 @@
+# Project: AI News & Jobs Aggregator Platform
+
+## Overview
+Fullstack-платформа для агрегации RSS-лент по программированию (архитектура ПО, ИИ) и вакансиям по программированию, генерации ИИ-выжимок, фильтрации дубликатов и доставки дайджестов в Telegram с веб-дашбордом для управления источниками и чтения ленты.
+
+## Architecture & Directory Structure
+Проект организован как монорепозиторий:
+- `/backend` — Python 3.12+, FastAPI, SQLite (через SQLAlchemy/SQLModel), APScheduler, feedparser, httpx. Управление зависимостями строго через `uv`.
+- `/frontend` — Next.js (App Router), TypeScript, Tailwind CSS, Lucide Icons. Управление пакетами через `npm` или `pnpm`.
+- `/docs` — архитектурные заметки и схемы API.
+
+## Development Rules & Conventions
+1. **Strict Separation:** Бэкенд отдает только REST API (JSON). Никакого рендеринга HTML на стороне Python.
+2. **Type Safety:**
+   - В Python обязательны type hints, Pydantic v2 схемы для всех запросов/ответов и проверка через `mypy`.
+   - В TypeScript запрещен тип `any`. Все API-ответы должны быть строго типизированы.
+3. **Environment & Secrets:** Все ключи (`LLM_API_KEY`, `LLM_BASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) берутся только из `.env` (используй `pydantic-settings`). Никогда не хардкодь секреты и не коммить `.env`.
+4. **LLM Integration:** Используй стандартный `openai` Python SDK с настраиваемым `base_url` (для совместимости с Google Gemini API / OpenRouter).
+5. **Testing:** Любая новая бизнес-логика (парсинг, дедупликация, фильтрация) должна покрываться unit-тестами на `pytest` с моками внешних HTTP-запросов.
+
+## Verification Commands (Run after changes!)
+Перед завершением любой задачи обязательно запускай проверки в соответствующей директории:
+- **Backend lint & typecheck:** `cd backend && uv run ruff check --fix . && uv run mypy src`
+- **Backend tests:** `cd backend && uv run pytest`
+- **Frontend lint & build check:** `cd frontend && npm run lint && npm run build`
+
+## Workflow & Iterative Strategy
+Мы строим проект итеративно:
+- Сначала создаем ядро бэкенда (БД, парсер RSS, дедупликация, API).
+- Затем добавляем ИИ-саммари и отправку в Telegram.
+- Затем поднимаем Next.js фронтенд (список новостей, фильтры, управление RSS-источниками).
+- В конце настраиваем фоновый планировщик и Docker Compose.

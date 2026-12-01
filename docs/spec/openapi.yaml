@@ -1,0 +1,1046 @@
+openapi: 3.1.0
+info:
+  title: T.RSS — AI News & Jobs Aggregator API
+  version: 0.1.0
+  description: |
+    Нормативный контракт REST API (см. docs/spec/07-api-contract.md).
+    Все ответы — JSON; ошибки — application/problem+json (RFC 9457).
+servers:
+  - url: http://localhost:8000/api/v1
+security:
+  - {}
+  - bearerAuth: []
+tags:
+  - name: health
+  - name: articles
+  - name: stories
+  - name: sources
+  - name: rules
+  - name: jobs
+  - name: digests
+  - name: settings
+  - name: llm
+  - name: telegram
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Состояние сервиса (без секретов)
+      security: [{}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /articles:
+    get:
+      tags: [articles]
+      summary: Лента статей
+      parameters:
+        - {name: category, in: query, schema: {$ref: '#/components/schemas/ArticleCategory'}}
+        - {name: source_id, in: query, schema: {type: array, items: {type: integer}}, style: form, explode: true}
+        - {name: tag, in: query, schema: {type: array, items: {type: string}}, style: form, explode: true}
+        - {name: is_read, in: query, schema: {type: boolean}}
+        - {name: is_priority, in: query, schema: {type: boolean}}
+        - {name: has_summary, in: query, schema: {type: boolean}}
+        - {name: visibility, in: query, schema: {type: string, enum: [visible, blocked, hidden, all], default: visible}}
+        - {name: include_duplicates, in: query, schema: {type: boolean, default: false}}
+        - {name: story_id, in: query, schema: {type: integer}}
+        - {name: date_from, in: query, schema: {type: string, format: date-time}}
+        - {name: date_to, in: query, schema: {type: string, format: date-time}}
+        - {name: q, in: query, schema: {type: string, maxLength: 200}}
+        - {name: min_score, in: query, schema: {type: integer, minimum: 0, maximum: 100}}
+        - {name: sort, in: query, schema: {type: string, enum: [published_desc, relevance_desc], default: published_desc}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ArticlePage'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /articles/facets:
+    get:
+      tags: [articles]
+      summary: Счётчики для фильтров (те же параметры фильтрации, что у /articles, кроме пагинации)
+      parameters:
+        - {name: category, in: query, schema: {$ref: '#/components/schemas/ArticleCategory'}}
+        - {name: is_read, in: query, schema: {type: boolean}}
+        - {name: date_from, in: query, schema: {type: string, format: date-time}}
+        - {name: date_to, in: query, schema: {type: string, format: date-time}}
+        - {name: q, in: query, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ArticleFacets'}}}}
+
+  /articles/{id}:
+    get:
+      tags: [articles]
+      summary: Статья с выжимкой, дублями и алертами
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ArticleDetail'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /articles/{id}/actions:
+    post:
+      tags: [articles]
+      summary: Действие над статьёй (идемпотентно)
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ArticleActionRequest'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ArticleDetail'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /articles/actions:
+    post:
+      tags: [articles]
+      summary: Пакетное действие
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ArticleBulkActionRequest'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/BulkActionResult'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /stories:
+    get:
+      tags: [stories]
+      summary: Истории (кластеры из ≥ 2 статей)
+      parameters:
+        - {name: category, in: query, schema: {$ref: '#/components/schemas/ArticleCategory'}}
+        - {name: date_from, in: query, schema: {type: string, format: date-time}}
+        - {name: min_sources, in: query, schema: {type: integer, minimum: 1, default: 2}}
+        - {name: sort, in: query, schema: {type: string, enum: [last_published_desc, relevance_desc], default: last_published_desc}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StoryPage'}}}}
+
+  /stories/{id}:
+    get:
+      tags: [stories]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StoryDetail'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /sources:
+    get:
+      tags: [sources]
+      parameters:
+        - {name: category, in: query, schema: {$ref: '#/components/schemas/SourceCategory'}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/SourceStatus'}}
+        - {name: enabled, in: query, schema: {type: boolean}}
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Source'}}}}}}
+    post:
+      tags: [sources]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SourceCreate'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /sources/preview:
+    post:
+      tags: [sources]
+      summary: Предпросмотр фида без сохранения
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, format: uri, maxLength: 2048}}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FeedPreview'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /sources/fetch-all:
+    post:
+      tags: [sources]
+      summary: Запустить сбор всех включённых источников
+      responses:
+        '202':
+          description: Accepted
+          content: {application/json: {schema: {type: object, required: [fetch_run_ids], properties: {fetch_run_ids: {type: array, items: {type: integer}}}}}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
+  /sources/{id}:
+    get:
+      tags: [sources]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [sources]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SourceUpdate'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Source'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    delete:
+      tags: [sources]
+      summary: Мягкое удаление
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Deleted}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /sources/{id}/fetch:
+    post:
+      tags: [sources]
+      summary: Внеочередной сбор (асинхронно)
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '202':
+          description: Accepted
+          content: {application/json: {schema: {type: object, required: [fetch_run_id, status], properties: {fetch_run_id: {type: integer}, status: {const: running}}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
+  /sources/{id}/runs:
+    get:
+      tags: [sources]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {schema: {type: object, required: [items, next_cursor], properties: {items: {type: array, items: {$ref: '#/components/schemas/FetchRun'}}, next_cursor: {type: [string, 'null']}}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /fetch-runs/{id}:
+    get:
+      tags: [sources]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FetchRun'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /rules:
+    get:
+      tags: [rules]
+      parameters:
+        - {name: type, in: query, schema: {$ref: '#/components/schemas/RuleType'}}
+        - {name: target, in: query, schema: {$ref: '#/components/schemas/RuleTarget'}}
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Rule'}}}}}}
+    post:
+      tags: [rules]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RuleCreate'}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /rules/test:
+    post:
+      tags: [rules]
+      summary: Превью правила на исторических данных (без сохранения)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RuleTestRequest'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/RuleTestResponse'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /rules/{id}:
+    get:
+      tags: [rules]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [rules]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/RuleUpdate'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Rule'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    delete:
+      tags: [rules]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Deleted}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /jobs:
+    get:
+      tags: [jobs]
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 200}}
+        - {name: tech, in: query, schema: {type: array, items: {type: string}}, style: form, explode: true}
+        - {name: seniority, in: query, schema: {type: array, items: {$ref: '#/components/schemas/Seniority'}}, style: form, explode: true}
+        - {name: remote, in: query, schema: {type: array, items: {$ref: '#/components/schemas/RemoteMode'}}, style: form, explode: true}
+        - {name: location, in: query, schema: {type: string}}
+        - {name: language, in: query, schema: {type: string}}
+        - {name: salary_min_usd, in: query, description: 'Минимальная зарплата, USD/месяц', schema: {type: number, minimum: 0}}
+        - {name: require_salary, in: query, schema: {type: boolean, default: false}}
+        - {name: exclude_company, in: query, schema: {type: array, items: {type: string}}, style: form, explode: true}
+        - {name: status, in: query, schema: {type: string, enum: [active, expired, all], default: active}}
+        - {name: visibility, in: query, schema: {type: string, enum: [visible, blocked, hidden, all], default: visible}}
+        - {name: is_saved, in: query, schema: {type: boolean}}
+        - {name: date_from, in: query, schema: {type: string, format: date-time}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/JobPage'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /jobs/{id}:
+    get:
+      tags: [jobs]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/JobDetail'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /jobs/{id}/actions:
+    post:
+      tags: [jobs]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [hide, unhide, save, unsave]}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/JobDetail'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /digests:
+    get:
+      tags: [digests]
+      parameters:
+        - {name: type, in: query, schema: {$ref: '#/components/schemas/DigestType'}}
+        - {name: channel, in: query, schema: {$ref: '#/components/schemas/DigestChannel'}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content: {application/json: {schema: {type: object, required: [items, next_cursor], properties: {items: {type: array, items: {$ref: '#/components/schemas/DigestSummary'}}, next_cursor: {type: [string, 'null']}}}}}
+
+  /digests/send:
+    post:
+      tags: [digests]
+      summary: Сформировать и отправить дайджест сейчас (или dry run)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/DigestSendRequest'}}}
+      responses:
+        '200': {description: Сформирован (dry_run) или поставлен в очередь, content: {application/json: {schema: {$ref: '#/components/schemas/Digest'}}}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /digests/{id}:
+    get:
+      tags: [digests]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Digest'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /settings:
+    get:
+      tags: [settings]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Settings'}}}}
+    put:
+      tags: [settings]
+      summary: Полная или частичная замена настроек (непереданные ключи не меняются)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SettingsUpdate'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Settings'}}}}
+        '422': {$ref: '#/components/responses/ValidationError'}
+
+  /llm/check:
+    post:
+      tags: [llm]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LlmCheckResult'}}}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
+  /stats/llm:
+    get:
+      tags: [llm]
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 365, default: 30}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LlmStats'}}}}
+
+  /telegram/test:
+    post:
+      tags: [telegram]
+      summary: Отправить тестовое сообщение в чат новостей и (если задан) в чат вакансий
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [news]
+                properties:
+                  news: {$ref: '#/components/schemas/TelegramTestResult'}
+                  jobs: {oneOf: [{$ref: '#/components/schemas/TelegramTestResult'}, {type: 'null'}]}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, description: 'Обязателен, если задан API_AUTH_TOKEN'}
+
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 30}}
+    Cursor: {name: cursor, in: query, schema: {type: string}}
+
+  responses:
+    BadRequest: {description: Bad request, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    Unauthorized: {description: Unauthorized, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    NotFound: {description: Not found, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    Conflict: {description: Conflict, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    ValidationError: {description: Validation error, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    RateLimited: {description: Too many requests, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    Unavailable: {description: Service unavailable, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  schemas:
+    # ---------- enums ----------
+    ArticleCategory: {type: string, enum: [architecture, ai, other]}
+    SourceCategory: {type: string, enum: [architecture, ai, jobs, other]}
+    SourceKind: {type: string, enum: [rss, api]}
+    SourceStatus: {type: string, enum: [ok, degraded, disabled]}
+    Visibility: {type: string, enum: [visible, blocked, hidden]}
+    DedupLevel: {type: string, enum: [L1, L2]}
+    SummaryStatus: {type: string, enum: [pending, processing, done, failed, skipped]}
+    RuleType: {type: string, enum: [block, keep, alert]}
+    RuleTarget: {type: string, enum: [article, job]}
+    RuleScope: {type: string, enum: [global, source]}
+    RuleOperator: {type: string, enum: [contains, not_contains, equals, regex, gte, lte, in]}
+    RuleOrigin: {type: string, enum: [user, seed, telegram_mute, ui_mute]}
+    Seniority: {type: string, enum: [intern, junior, middle, senior, lead, unknown]}
+    RemoteMode: {type: string, enum: [remote, hybrid, onsite, unknown]}
+    EmploymentType: {type: string, enum: [full_time, part_time, contract, internship, unknown]}
+    FieldOrigin: {type: string, enum: [provided, extracted]}
+    DigestType: {type: string, enum: [daily, weekly, manual]}
+
+    # ---------- common ----------
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        detail: {type: [string, 'null']}
+        errors:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc: {type: array, items: {type: [string, integer]}}
+              msg: {type: string}
+              type: {type: string}
+    SourceRef:
+      type: object
+      required: [id, name]
+      properties: {id: {type: integer}, name: {type: string}}
+    SourceLink:
+      type: object
+      required: [article_id, source_name, url, published_at]
+      properties:
+        article_id: {type: integer}
+        source_id: {type: integer}
+        source_name: {type: string}
+        title: {type: string}
+        url: {type: string, format: uri}
+        published_at: {type: string, format: date-time}
+
+    # ---------- articles ----------
+    Summary:
+      type: object
+      required: [status, sources]
+      properties:
+        status: {$ref: '#/components/schemas/SummaryStatus'}
+        title: {type: [string, 'null'], maxLength: 200}
+        summary_short: {type: [string, 'null'], maxLength: 400}
+        key_points: {type: array, items: {type: string, maxLength: 200}, maxItems: 5}
+        tags: {type: array, items: {type: string}, maxItems: 5}
+        category: {oneOf: [{$ref: '#/components/schemas/SourceCategory'}, {type: 'null'}]}
+        relevance_score: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        needs_review: {type: boolean}
+        model: {type: [string, 'null']}
+        prompt_version: {type: [string, 'null']}
+        sources: {type: array, items: {$ref: '#/components/schemas/SourceLink'}}
+        error: {type: [string, 'null']}
+        created_at: {type: [string, 'null'], format: date-time}
+    StoryRef:
+      type: object
+      required: [id, sources_count]
+      properties: {id: {type: integer}, sources_count: {type: integer}}
+    ArticleListItem:
+      type: object
+      required: [id, title, url, source, published_at, category, summary_status, tags, is_read, is_priority, visibility, duplicates_count, needs_review]
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        url: {type: string, format: uri}
+        source: {$ref: '#/components/schemas/SourceRef'}
+        published_at: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/ArticleCategory'}
+        summary_status: {$ref: '#/components/schemas/SummaryStatus'}
+        summary_short: {type: [string, 'null']}
+        excerpt: {type: string, maxLength: 500}
+        tags: {type: array, items: {type: string}}
+        relevance_score: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        needs_review: {type: boolean}
+        is_read: {type: boolean}
+        is_priority: {type: boolean}
+        visibility: {$ref: '#/components/schemas/Visibility'}
+        duplicates_count: {type: integer}
+        story: {oneOf: [{$ref: '#/components/schemas/StoryRef'}, {type: 'null'}]}
+    DuplicateRef:
+      type: object
+      required: [id, source_name, url, published_at, dedup_level]
+      properties:
+        id: {type: integer}
+        source_name: {type: string}
+        url: {type: string, format: uri}
+        published_at: {type: string, format: date-time}
+        dedup_level: {$ref: '#/components/schemas/DedupLevel'}
+    AlertRef:
+      type: object
+      required: [rule_id, rule_name, status]
+      properties:
+        rule_id: {type: integer}
+        rule_name: {type: string}
+        status: {type: string, enum: [queued, sent, failed, deferred]}
+        sent_at: {type: [string, 'null'], format: date-time}
+    ArticleDetail:
+      allOf:
+        - $ref: '#/components/schemas/ArticleListItem'
+        - type: object
+          required: [excerpt, published_estimated, duplicates, alerts]
+          properties:
+            author: {type: [string, 'null']}
+            language: {type: [string, 'null']}
+            published_estimated: {type: boolean}
+            base_score: {type: integer}
+            dedup_level: {oneOf: [{$ref: '#/components/schemas/DedupLevel'}, {type: 'null'}]}
+            duplicate_of_id: {type: [integer, 'null']}
+            duplicates: {type: array, items: {$ref: '#/components/schemas/DuplicateRef'}}
+            summary: {oneOf: [{$ref: '#/components/schemas/Summary'}, {type: 'null'}]}
+            blocked_reason: {type: [string, 'null'], enum: [rule, no_keep_match, null]}
+            blocked_by: {oneOf: [{type: object, required: [rule_id, rule_name], properties: {rule_id: {type: integer}, rule_name: {type: string}}}, {type: 'null'}]}
+            alerts: {type: array, items: {$ref: '#/components/schemas/AlertRef'}}
+    ArticlePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ArticleListItem'}}
+        next_cursor: {type: [string, 'null']}
+    FacetCount:
+      type: object
+      required: [key, count]
+      properties: {key: {type: string}, label: {type: string}, count: {type: integer}}
+    ArticleFacets:
+      type: object
+      required: [categories, sources, tags, unread]
+      properties:
+        categories: {type: array, items: {$ref: '#/components/schemas/FacetCount'}}
+        sources: {type: array, items: {$ref: '#/components/schemas/FacetCount'}}
+        tags: {type: array, items: {$ref: '#/components/schemas/FacetCount'}}
+        unread: {type: integer}
+    ArticleAction: {type: string, enum: [read, unread, hide, unhide, prioritize, unprioritize, not_duplicate, resummarize, detach]}
+    ArticleActionRequest:
+      type: object
+      required: [action]
+      properties: {action: {$ref: '#/components/schemas/ArticleAction'}}
+    ArticleBulkActionRequest:
+      type: object
+      required: [ids, action]
+      properties:
+        ids: {type: array, items: {type: integer}, minItems: 1, maxItems: 200}
+        action: {type: string, enum: [read, unread, hide, unhide]}
+    BulkActionResult:
+      type: object
+      required: [updated, not_found]
+      properties:
+        updated: {type: integer}
+        not_found: {type: array, items: {type: integer}}
+
+    # ---------- stories ----------
+    StoryListItem:
+      type: object
+      required: [id, title, category, article_count, sources_count, first_published_at, last_published_at]
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        category: {$ref: '#/components/schemas/ArticleCategory'}
+        summary_short: {type: [string, 'null']}
+        relevance_score: {type: [integer, 'null']}
+        article_count: {type: integer}
+        sources_count: {type: integer}
+        first_published_at: {type: string, format: date-time}
+        last_published_at: {type: string, format: date-time}
+    StoryDetail:
+      allOf:
+        - $ref: '#/components/schemas/StoryListItem'
+        - type: object
+          required: [articles]
+          properties:
+            summary: {oneOf: [{$ref: '#/components/schemas/Summary'}, {type: 'null'}]}
+            articles: {type: array, items: {$ref: '#/components/schemas/ArticleListItem'}}
+    StoryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/StoryListItem'}}
+        next_cursor: {type: [string, 'null']}
+
+    # ---------- sources ----------
+    Source:
+      type: object
+      required: [id, name, url, kind, category, mixed_category, weight, enabled, status, fetch_interval_min, error_count, created_at]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        url: {type: string, format: uri}
+        kind: {$ref: '#/components/schemas/SourceKind'}
+        adapter: {type: [string, 'null']}
+        category: {$ref: '#/components/schemas/SourceCategory'}
+        mixed_category: {type: boolean}
+        language: {type: [string, 'null']}
+        weight: {type: number, minimum: 0, maximum: 1}
+        enabled: {type: boolean}
+        status: {$ref: '#/components/schemas/SourceStatus'}
+        disabled_reason: {type: [string, 'null'], enum: [manual, auto, null]}
+        fetch_interval_min: {type: integer, minimum: 15, maximum: 1440}
+        last_fetched_at: {type: [string, 'null'], format: date-time}
+        last_success_at: {type: [string, 'null'], format: date-time}
+        next_fetch_at: {type: [string, 'null'], format: date-time}
+        error_count: {type: integer}
+        last_error: {type: [string, 'null']}
+        tos_checked_at: {type: [string, 'null'], format: date-time}
+        notes: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+    SourceCreate:
+      type: object
+      required: [name, url, category]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        url: {type: string, format: uri, maxLength: 2048}
+        kind: {$ref: '#/components/schemas/SourceKind'}
+        adapter: {type: [string, 'null']}
+        category: {$ref: '#/components/schemas/SourceCategory'}
+        mixed_category: {type: boolean, default: false}
+        language: {type: [string, 'null']}
+        weight: {type: number, minimum: 0, maximum: 1, default: 0.5}
+        enabled: {type: boolean, default: true}
+        fetch_interval_min: {type: integer, minimum: 15, maximum: 1440, default: 60}
+        tos_checked_at: {type: [string, 'null'], format: date-time}
+        notes: {type: [string, 'null']}
+    SourceUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        url: {type: string, format: uri, maxLength: 2048}
+        category: {$ref: '#/components/schemas/SourceCategory'}
+        mixed_category: {type: boolean}
+        language: {type: [string, 'null']}
+        weight: {type: number, minimum: 0, maximum: 1}
+        enabled: {type: boolean}
+        fetch_interval_min: {type: integer, minimum: 15, maximum: 1440}
+        tos_checked_at: {type: [string, 'null'], format: date-time}
+        notes: {type: [string, 'null']}
+    FeedPreview:
+      type: object
+      required: [feed_url, kind, items, warnings]
+      properties:
+        feed_url: {type: string, format: uri}
+        title: {type: [string, 'null']}
+        kind: {$ref: '#/components/schemas/SourceKind'}
+        detected_language: {type: [string, 'null']}
+        suggested_category: {oneOf: [{$ref: '#/components/schemas/SourceCategory'}, {type: 'null'}]}
+        items:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [title, url]
+            properties:
+              title: {type: string}
+              url: {type: string, format: uri}
+              published_at: {type: [string, 'null'], format: date-time}
+        warnings: {type: array, items: {type: string}}
+    FetchRun:
+      type: object
+      required: [id, source_id, trigger, status, started_at, new_items, duplicates, blocked]
+      properties:
+        id: {type: integer}
+        source_id: {type: integer}
+        trigger: {type: string, enum: [schedule, manual]}
+        status: {type: string, enum: [running, success, not_modified, error]}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: [string, 'null'], format: date-time}
+        http_status: {type: [integer, 'null']}
+        new_items: {type: integer}
+        duplicates: {type: integer}
+        blocked: {type: integer}
+        duration_ms: {type: [integer, 'null']}
+        error_code: {type: [string, 'null']}
+        error: {type: [string, 'null']}
+        warning: {type: [string, 'null']}
+
+    # ---------- rules ----------
+    RuleCondition:
+      type: object
+      required: [field, operator, value]
+      properties:
+        field:
+          type: string
+          enum: [title, url, content, author, category, tags, source_name, language, relevance_score,
+                 company, description, location, remote, seniority, tech_stack, salary_min_usd]
+        operator: {$ref: '#/components/schemas/RuleOperator'}
+        value:
+          oneOf:
+            - {type: string, maxLength: 500}
+            - {type: number}
+            - {type: boolean}
+            - {type: array, items: {type: string}, maxItems: 50}
+    RuleBase:
+      type: object
+      required: [name, type, target, scope, match, conditions]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        type: {$ref: '#/components/schemas/RuleType'}
+        target: {$ref: '#/components/schemas/RuleTarget'}
+        scope: {$ref: '#/components/schemas/RuleScope'}
+        source_id: {type: [integer, 'null']}
+        match: {type: string, enum: [all, any]}
+        conditions: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/components/schemas/RuleCondition'}}
+        enabled: {type: boolean, default: true}
+    RuleCreate:
+      allOf: [{$ref: '#/components/schemas/RuleBase'}]
+    RuleUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string}
+        type: {$ref: '#/components/schemas/RuleType'}
+        scope: {$ref: '#/components/schemas/RuleScope'}
+        source_id: {type: [integer, 'null']}
+        match: {type: string, enum: [all, any]}
+        conditions: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/components/schemas/RuleCondition'}}
+        enabled: {type: boolean}
+    Rule:
+      allOf:
+        - $ref: '#/components/schemas/RuleBase'
+        - type: object
+          required: [id, origin, hits_7d, created_at]
+          properties:
+            id: {type: integer}
+            origin: {$ref: '#/components/schemas/RuleOrigin'}
+            hits_7d: {type: integer}
+            created_at: {type: string, format: date-time}
+            updated_at: {type: string, format: date-time}
+    RuleTestRequest:
+      type: object
+      required: [rule]
+      properties:
+        rule: {$ref: '#/components/schemas/RuleBase'}
+        days: {type: integer, minimum: 1, maximum: 30, default: 7}
+    RuleTestResponse:
+      type: object
+      required: [match_count, samples]
+      properties:
+        match_count: {type: integer}
+        samples:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [id, title, published_at]
+            properties:
+              id: {type: integer}
+              kind: {type: string, enum: [article, job]}
+              title: {type: string}
+              source_name: {type: string}
+              published_at: {type: string, format: date-time}
+
+    # ---------- jobs ----------
+    Salary:
+      type: object
+      properties:
+        min: {type: [number, 'null']}
+        max: {type: [number, 'null']}
+        currency: {type: [string, 'null'], pattern: '^[A-Z]{3}$'}
+        period: {type: [string, 'null'], enum: [hour, month, year, null]}
+        min_usd_month: {type: [number, 'null']}
+    JobSourceRef:
+      type: object
+      required: [source_id, name, url]
+      properties:
+        source_id: {type: integer}
+        name: {type: string}
+        url: {type: string, format: uri}
+        first_seen_at: {type: string, format: date-time}
+        last_seen_at: {type: string, format: date-time}
+    JobListItem:
+      type: object
+      required: [id, title, company, remote, seniority, employment_type, salary, tech_stack, field_origin, sources, published_at, status, is_saved, visibility]
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        company: {type: string}
+        location: {type: [string, 'null']}
+        remote: {$ref: '#/components/schemas/RemoteMode'}
+        remote_region: {type: [string, 'null']}
+        seniority: {$ref: '#/components/schemas/Seniority'}
+        employment_type: {$ref: '#/components/schemas/EmploymentType'}
+        salary: {$ref: '#/components/schemas/Salary'}
+        tech_stack: {type: array, items: {type: string}}
+        field_origin: {type: object, additionalProperties: {$ref: '#/components/schemas/FieldOrigin'}}
+        language: {type: [string, 'null']}
+        sources: {type: array, minItems: 1, items: {$ref: '#/components/schemas/JobSourceRef'}}
+        published_at: {type: string, format: date-time}
+        status: {type: string, enum: [active, expired]}
+        visibility: {$ref: '#/components/schemas/Visibility'}
+        is_saved: {type: boolean}
+        relevance_score: {type: [integer, 'null']}
+    JobDetail:
+      allOf:
+        - $ref: '#/components/schemas/JobListItem'
+        - type: object
+          required: [extraction_status, alerts]
+          properties:
+            description_excerpt: {type: [string, 'null'], maxLength: 2000}
+            apply_url: {type: [string, 'null'], format: uri}
+            extraction_status: {type: string, enum: [not_needed, pending, done, failed, skipped]}
+            blocked_by: {oneOf: [{type: object, required: [rule_id, rule_name], properties: {rule_id: {type: integer}, rule_name: {type: string}}}, {type: 'null'}]}
+            alerts: {type: array, items: {$ref: '#/components/schemas/AlertRef'}}
+    JobPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/JobListItem'}}
+        next_cursor: {type: [string, 'null']}
+
+    # ---------- digests ----------
+    DigestChannel: {type: string, enum: [news, jobs], description: 'news → TELEGRAM_CHAT_ID; jobs → TELEGRAM_JOBS_CHAT_ID (fallback TELEGRAM_CHAT_ID)'}
+    DigestSummary:
+      type: object
+      required: [id, type, channel, period_start, period_end, status, item_count, created_at]
+      properties:
+        id: {type: integer}
+        type: {$ref: '#/components/schemas/DigestType'}
+        channel: {$ref: '#/components/schemas/DigestChannel'}
+        period_start: {type: string, format: date-time}
+        period_end: {type: string, format: date-time}
+        status: {type: string, enum: [building, ready, sending, sent, partially_sent, failed, dry_run]}
+        item_count: {type: integer}
+        sent_at: {type: [string, 'null'], format: date-time}
+        created_at: {type: string, format: date-time}
+    Digest:
+      allOf:
+        - $ref: '#/components/schemas/DigestSummary'
+        - type: object
+          required: [items, parts, deliveries]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [position, section, title, url]
+                properties:
+                  position: {type: integer}
+                  section: {type: string, enum: [stories, jobs, deferred_alerts]}
+                  story_id: {type: [integer, 'null']}
+                  article_id: {type: [integer, 'null']}
+                  job_id: {type: [integer, 'null']}
+                  title: {type: string}
+                  url: {type: string, format: uri}
+            parts: {type: array, items: {type: string, maxLength: 4096}, description: 'HTML-части сообщения Telegram'}
+            deliveries:
+              type: array
+              items:
+                type: object
+                required: [part, status]
+                properties:
+                  part: {type: integer}
+                  status: {type: string, enum: [queued, sent, failed]}
+                  error: {type: [string, 'null']}
+                  sent_at: {type: [string, 'null'], format: date-time}
+    DigestSendRequest:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [daily, weekly]}
+        channel: {$ref: '#/components/schemas/DigestChannel'}
+        dry_run: {type: boolean, default: false}
+
+    # ---------- settings ----------
+    InterestProfile:
+      type: object
+      required: [keywords, tags, description]
+      properties:
+        keywords: {type: array, items: {type: string}, maxItems: 200}
+        tags: {type: object, additionalProperties: {type: number, minimum: 0, maximum: 1}}
+        description: {type: string, maxLength: 2000}
+    Settings:
+      type: object
+      required: [interest_profile]
+      properties:
+        interest_profile: {$ref: '#/components/schemas/InterestProfile'}
+        tag_vocabulary: {type: array, items: {type: string}}
+        fetch_interval_min: {type: integer, minimum: 15, maximum: 1440}
+        fetch_concurrency: {type: integer, minimum: 1, maximum: 20}
+        fetch_timeout_s: {type: integer, minimum: 5, maximum: 120}
+        source_degraded_after: {type: integer, minimum: 1}
+        source_disabled_after: {type: integer, minimum: 2}
+        dedup_l1_window_days: {type: integer, minimum: 1, maximum: 90}
+        dedup_l2_window_h: {type: integer, minimum: 1, maximum: 336}
+        dedup_l2_title_threshold: {type: number, minimum: 0.5, maximum: 1}
+        dedup_l2_simhash_distance: {type: integer, minimum: 0, maximum: 16}
+        cluster_window_h: {type: integer, minimum: 1, maximum: 336}
+        cluster_threshold: {type: number, minimum: 0.5, maximum: 1}
+        cluster_threshold_lexical: {type: number, minimum: 0.2, maximum: 1}
+        cluster_resummarize_min: {type: integer, minimum: 5}
+        daily_digest_enabled: {type: boolean}
+        daily_digest_time: {type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$'}
+        daily_digest_top_n: {type: integer, minimum: 1, maximum: 30}
+        weekly_digest_enabled: {type: boolean}
+        weekly_digest_cron: {type: string, description: 'Формат "MON 09:00"'}
+        weekly_digest_top_n: {type: integer, minimum: 1, maximum: 50}
+        digest_send_empty: {type: boolean}
+        jobs_digest_enabled: {type: boolean}
+        jobs_digest_top_n: {type: integer, minimum: 1, maximum: 30}
+        alerts_per_hour: {type: integer, minimum: 0, maximum: 60}
+        service_notifications_enabled: {type: boolean}
+        llm_enabled: {type: boolean}
+        llm_scoring_enabled: {type: boolean}
+        llm_daily_call_limit: {type: integer, minimum: 0}
+        llm_daily_token_limit: {type: integer, minimum: 0}
+        llm_rpm_limit: {type: integer, minimum: 1, maximum: 1000}
+        llm_reserve_for_digest: {type: integer, minimum: 0}
+        llm_min_base_score: {type: integer, minimum: 0, maximum: 100}
+        llm_max_input_tokens: {type: integer, minimum: 500, maximum: 32000}
+        llm_max_output_tokens: {type: integer, minimum: 100, maximum: 4000}
+        llm_temperature: {type: number, minimum: 0, maximum: 1}
+        llm_concurrency: {type: integer, minimum: 1, maximum: 10}
+        llm_price_per_1m_in: {type: number, minimum: 0}
+        llm_price_per_1m_out: {type: number, minimum: 0}
+        job_expire_days: {type: integer, minimum: 1}
+        fx_rates_usd: {type: object, additionalProperties: {type: number, exclusiveMinimum: 0}}
+        retention_articles_days: {type: integer, minimum: 7}
+        retention_blocked_days: {type: integer, minimum: 1}
+        retention_jobs_days: {type: integer, minimum: 7}
+    SettingsUpdate:
+      allOf: [{$ref: '#/components/schemas/Settings'}]
+      description: 'Все поля необязательны; переданные ключи заменяются'
+
+    # ---------- health / llm ----------
+    Health:
+      type: object
+      required: [status, version, db, scheduler, llm, telegram, sources, summary_queue]
+      properties:
+        status: {type: string, enum: [ok, degraded, error]}
+        version: {type: string}
+        db: {type: object, required: [ok], properties: {ok: {type: boolean}, size_mb: {type: number}}}
+        scheduler:
+          type: object
+          required: [running, jobs]
+          properties:
+            running: {type: boolean}
+            jobs:
+              type: array
+              items:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+                  next_run_at: {type: [string, 'null'], format: date-time}
+                  last_run_at: {type: [string, 'null'], format: date-time}
+                  last_status: {type: [string, 'null']}
+        llm:
+          type: object
+          required: [configured, daily_limit_reached]
+          properties:
+            configured: {type: boolean}
+            model: {type: [string, 'null']}
+            embedding_model: {type: [string, 'null']}
+            embeddings_fallback: {type: boolean}
+            daily_limit_reached: {type: boolean}
+            provider_quota_exhausted_until: {type: [string, 'null'], format: date-time, description: 'Пауза очереди после исчерпания квоты провайдера'}
+            calls_today: {type: integer}
+            last_error: {type: [string, 'null']}
+        telegram:
+          type: object
+          required: [configured]
+          properties:
+            configured: {type: boolean}
+            jobs_chat_configured: {type: boolean, description: 'false → вакансии уходят в основной чат'}
+            last_sent_at: {type: [string, 'null'], format: date-time}
+            last_error: {type: [string, 'null']}
+        sources:
+          type: object
+          required: [ok, degraded, disabled]
+          properties: {ok: {type: integer}, degraded: {type: integer}, disabled: {type: integer}}
+        summary_queue: {type: integer}
+    TelegramTestResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+        error: {type: [string, 'null']}
+    LlmCheckResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+        model: {type: [string, 'null']}
+        latency_ms: {type: [integer, 'null']}
+        json_mode_supported: {type: [boolean, 'null']}
+        embeddings_supported: {type: [boolean, 'null']}
+        error: {type: [string, 'null'], enum: [not_configured, auth_failed, model_not_found, timeout, rate_limited, provider_error, null]}
+    LlmStatsDay:
+      type: object
+      required: [date, calls, tokens_in, tokens_out, cost_usd, cache_hits, errors]
+      properties:
+        date: {type: string, format: date}
+        calls: {type: integer}
+        tokens_in: {type: integer}
+        tokens_out: {type: integer}
+        cost_usd: {type: number}
+        cache_hits: {type: integer}
+        errors: {type: integer}
+    LlmStats:
+      type: object
+      required: [days, totals]
+      properties:
+        days: {type: array, items: {$ref: '#/components/schemas/LlmStatsDay'}}
+        totals: {$ref: '#/components/schemas/LlmStatsDay'}
