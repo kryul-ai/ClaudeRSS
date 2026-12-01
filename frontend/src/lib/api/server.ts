@@ -20,3 +20,6 @@ export function backendClient() {
 
 export type Health = components["schemas"]["Health"];
 export type Problem = components["schemas"]["Problem"];
+export type ArticleListItem = components["schemas"]["ArticleListItem"];
+export type ArticlePage = components["schemas"]["ArticlePage"];
+export type ArticleCategory = components["schemas"]["ArticleCategory"];

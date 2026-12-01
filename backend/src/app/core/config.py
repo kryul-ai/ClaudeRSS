@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     frontend_base_url: str = "http://localhost:3000"
     allow_private_sources: bool = False
 
+    # Фоновые задачи и seed-каталог (в тестах выключаются).
+    scheduler_enabled: bool = True
+    seed_on_startup: bool = True
+    seed_path: Path = _BACKEND_DIR / "seed" / "sources.yaml"
+
     api_auth_token: SecretStr | None = None
 
     llm_api_key: SecretStr | None = None

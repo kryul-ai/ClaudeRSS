@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urljoin
 
 import feedparser
 
@@ -54,7 +55,7 @@ def _datetime(value: Any) -> datetime | None:
     return None
 
 
-def _entry(entry: Any) -> RawEntry:
+def _entry(entry: Any, base_url: str | None) -> RawEntry:
     content_html = None
     contents = entry.get("content")
     if isinstance(contents, list) and contents:
@@ -68,9 +69,13 @@ def _entry(entry: Any) -> RawEntry:
         if term and term not in tags:
             tags.append(term)
 
+    link = _str(entry.get("link"))
+    if link and base_url:
+        link = urljoin(base_url, link)
+
     return RawEntry(
         guid=_str(entry.get("id")),
-        link=_str(entry.get("link")),
+        link=link,
         title=_str(entry.get("title")),
         summary_html=_str(entry.get("summary")),
         content_html=content_html,
@@ -86,17 +91,17 @@ def parse_feed(
 ) -> ParsedFeed:
     """`base_url` — итоговый URL ответа (для относительных ссылок), `content_type` — из ответа.
 
-    Если передать feedparser заголовки без Content-Type, он ставит bozo=NonXMLContentType
-    на любую корректную ленту — поэтому при отсутствии типа подставляется application/xml.
+    base_url намеренно не передаётся в feedparser (content-location): тогда он «резолвит» и
+    <guid> как относительную ссылку («post-1001» → «https://site/post-1001»), искажая guid.
+    Относительные `link` резолвятся здесь через urljoin.
+
+    Без Content-Type feedparser ставит bozo=NonXMLContentType на любую корректную ленту,
+    поэтому при отсутствии типа подставляется application/xml.
     """
-    headers: dict[str, str] | None = None
-    if base_url or content_type:
-        headers = {"content-type": content_type or "application/xml"}
-        if base_url:
-            headers["content-location"] = base_url
+    headers = {"content-type": content_type or "application/xml"}
     parsed: Any = feedparser.parse(content, response_headers=headers)
 
-    entries = [_entry(e) for e in parsed.get("entries", [])]
+    entries = [_entry(e, base_url) for e in parsed.get("entries", [])]
     version = _str(parsed.get("version"))
     bozo_exc = parsed.get("bozo_exception") if parsed.get("bozo") else None
     bozo_text = f"{type(bozo_exc).__name__}: {bozo_exc}" if bozo_exc else None
