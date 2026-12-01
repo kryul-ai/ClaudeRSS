@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,13 +9,18 @@ from tests.conftest import SettingsFactory
 
 pytestmark = pytest.mark.req("FR-044")
 
+def _fake(prefix: str) -> str:
+    # Значения генерируются на лету: в репозитории нет строк, похожих на настоящие ключи (gitleaks).
+    return f"{prefix}{uuid.uuid4().hex}"
+
+
 SECRETS = {
-    "api_auth_token": "tok_" + "a" * 40,
-    "llm_api_key": "sk-test-llm-key-123456",
-    "llm_base_url": "https://llm.example.test/v1/secret-path",
-    "telegram_bot_token": "123456:ABC-telegram-secret",
-    "telegram_chat_id": "987654321",
-    "telegram_jobs_chat_id": "-100555777",
+    "api_auth_token": _fake("fake-api-token-"),
+    "llm_api_key": _fake("fake-llm-key-"),
+    "llm_base_url": f"https://llm.example.test/{_fake('path-')}",
+    "telegram_bot_token": _fake("fake-bot-token-"),
+    "telegram_chat_id": str(uuid.uuid4().int % 10**9),
+    "telegram_jobs_chat_id": f"-100{uuid.uuid4().int % 10**9}",
 }
 
 
