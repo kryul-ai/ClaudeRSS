@@ -42,7 +42,7 @@
 | T1.7 | Дешёвый скоринг, профиль интересов в settings | FR-054 п.1, FR-045 |
 | T1.8 | REST API: articles (лента, детали, действия), sources (CRUD, preview, fetch, runs), rules, settings, health | FR-040…FR-045 |
 | T1.9 | Вакансии из RSS: маппинг WWR/RemoteOK/Himalayas RSS в единую схему, атрибуция, `tos_checked_at` | FR-110 (RSS), FR-111, FR-117 |
-| T1.10 | Seed-каталог `sources.yaml`, проверка живости URL, импорт | FR-007 |
+| T1.10 | Импорт seed-каталога `backend/seed/sources.yaml` (файл и проверка живости — **выполнены 2026-12-02**, [отчёт](../research/11-sources-check.md)); ограничение первичной загрузки | FR-007, FR-008 |
 | T1.11 | Минимальный планировщик `fetch_due_sources`; задача `cleanup_old` | FR-001, FR-120 |
 
 **Критерии выхода:**

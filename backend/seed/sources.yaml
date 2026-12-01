@@ -1,0 +1,217 @@
+# Seed-каталог источников (FR-007). Импортируется при первом запуске.
+# Живость URL проверена 2026-12-02 — отчёт: docs/research/11-sources-check.md
+# Секретов не содержит.
+#
+# Поля: name, url, kind (rss|api), adapter (для kind=api), category (architecture|ai|jobs|other),
+#       mixed_category, language, weight (0..1), enabled, fetch_interval_min, notes
+#
+# Источники вакансий импортируются выключенными: включение требует tos_checked_at (FR-110, A-22).
+
+sources:
+  # ---------- Архитектура ПО ----------
+  - name: Martin Fowler
+    url: https://martinfowler.com/feed.atom
+    kind: rss
+    category: architecture
+    language: en
+    weight: 0.8
+    enabled: true
+    fetch_interval_min: 360
+    notes: Atom; ETag и Last-Modified поддерживаются.
+
+  - name: InfoQ — Architecture & Design
+    url: https://feed.infoq.com/architecture-design/
+    kind: rss
+    category: architecture
+    language: en
+    weight: 0.6
+    enabled: true
+    fetch_interval_min: 120
+
+  - name: The Pragmatic Engineer
+    url: https://newsletter.pragmaticengineer.com/feed
+    kind: rss
+    category: architecture
+    language: en
+    weight: 0.7
+    enabled: true
+    fetch_interval_min: 360
+    notes: Substack; часть постов платные — в ленте только анонс.
+
+  - name: AWS Architecture Blog
+    url: https://aws.amazon.com/blogs/architecture/feed/
+    kind: rss
+    category: architecture
+    language: en
+    weight: 0.5
+    enabled: true
+    fetch_interval_min: 360
+
+  - name: Azure Architecture Blog
+    url: https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=AzureArchitectureBlog
+    kind: rss
+    category: architecture
+    language: en
+    weight: 0.5
+    enabled: true
+    fetch_interval_min: 360
+    notes: Фид Microsoft Tech Community; ETag/Last-Modified не отдаёт.
+
+  - name: High Scalability
+    url: https://highscalability.com/rss/
+    kind: rss
+    category: architecture
+    language: en
+    weight: 0.4
+    enabled: false
+    fetch_interval_min: 1440
+    notes: Фид живой, но последняя запись от 2024-05-09 — источник не обновляется. Выключен.
+
+  - name: Hacker News — 100+ points
+    url: https://hnrss.org/newest?points=100
+    kind: rss
+    category: other
+    mixed_category: true
+    language: en
+    weight: 0.5
+    enabled: true
+    fetch_interval_min: 60
+    notes: >
+      Замена frontpage?points=50 (стабильно 502 на hnrss.org). Смешанная тематика:
+      категория уточняется LLM (FR-031), отбор — нашими правилами, а не запросами hnrss.
+
+  # ---------- ИИ ----------
+  - name: OpenAI News
+    url: https://openai.com/news/rss.xml
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.7
+    enabled: true
+    fetch_interval_min: 120
+    notes: В фиде 1400+ записей за всю историю — первичная загрузка ограничивается FR-008.
+
+  - name: Google DeepMind Blog
+    url: https://deepmind.google/blog/rss.xml
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.7
+    enabled: true
+    fetch_interval_min: 360
+    notes: 100 записей в фиде — первичная загрузка ограничивается FR-008.
+
+  - name: Hugging Face Blog
+    url: https://huggingface.co/blog/feed.xml
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.6
+    enabled: true
+    fetch_interval_min: 360
+    notes: 900+ записей в фиде — первичная загрузка ограничивается FR-008.
+
+  - name: Simon Willison's Weblog
+    url: https://simonwillison.net/atom/everything/
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.8
+    enabled: true
+    fetch_interval_min: 120
+
+  - name: Import AI (Jack Clark)
+    url: https://importai.substack.com/feed
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.7
+    enabled: true
+    fetch_interval_min: 1440
+    notes: Еженедельная рассылка.
+
+  - name: The Gradient
+    url: https://thegradient.pub/rss/
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.5
+    enabled: true
+    fetch_interval_min: 1440
+    notes: Публикуется редко (последняя запись 2026-02-18).
+
+  - name: Hacker News — LLM
+    url: https://hnrss.org/newest?q=LLM&points=50
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.5
+    enabled: true
+    fetch_interval_min: 60
+    notes: >
+      Запросы hnrss с OR и с некоторыми словами стабильно отдают 502; этот вариант работает.
+      Пересекается с «Hacker News — 100+ points» — дубли снимает L1.
+
+  - name: arXiv cs.AI
+    url: https://rss.arxiv.org/rss/cs.AI
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.3
+    enabled: false
+    fetch_interval_min: 1440
+    notes: >
+      ~870 записей в сутки. Выключен по умолчанию из-за бесплатного уровня LLM (A-10).
+      Перед включением — включить keep-правило для arXiv (FR-024).
+
+  - name: arXiv cs.LG
+    url: https://rss.arxiv.org/rss/cs.LG
+    kind: rss
+    category: ai
+    language: en
+    weight: 0.3
+    enabled: false
+    fetch_interval_min: 1440
+    notes: ~860 записей в сутки. Выключен по той же причине, что cs.AI.
+
+  # Anthropic News — НЕ включён: RSS/Atom не найден (типовые пути отдают 404,
+  # на страницах /news, /research, /engineering нет <link rel="alternate">). Скрейпинг — Won't (A-05).
+
+  # ---------- Вакансии (выключены до подтверждения ToS, FR-110) ----------
+  - name: We Work Remotely — Programming
+    url: https://weworkremotely.com/categories/remote-programming-jobs.rss
+    kind: rss
+    category: jobs
+    language: en
+    weight: 0.6
+    enabled: false
+    fetch_interval_min: 360
+    notes: "Атрибуция WWR обязательна. Заголовок вида «Company: Title»."
+
+  - name: Himalayas
+    url: https://himalayas.app/jobs/api
+    kind: api
+    adapter: himalayas
+    category: jobs
+    language: en
+    weight: 0.6
+    enabled: false
+    fetch_interval_min: 720
+    notes: >
+      JSON API отдаёт seniority, employmentType, minSalary/maxSalary/currency/salaryPeriod —
+      меньше LLM-извлечения. Пагинация курсором (offset устарел с 2026-08). Данные обновляются раз в сутки.
+      Условия: не передавать вакансии на сторонние сайты. Альтернатива: RSS https://himalayas.app/jobs/rss.
+
+  - name: Remote OK
+    url: https://remoteok.com/api
+    kind: api
+    adapter: remoteok
+    category: jobs
+    language: en
+    weight: 0.5
+    enabled: false
+    fetch_interval_min: 360
+    notes: >
+      RSS remote-jobs.rss больше не работает (410 Gone) — только JSON API. Первый элемент массива —
+      юридическое уведомление: ссылаться на вакансию на Remote OK (ссылка без nofollow), упоминать Remote OK
+      как источник, не использовать логотип. Иначе доступ к API блокируется.

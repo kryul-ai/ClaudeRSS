@@ -96,6 +96,21 @@ AC:
 2. Источники без проверенного URL импортируются выключенными.
 3. Файл не содержит секретов.
 
+Живость seed-каталога проверена 2026-12-02 — [11-sources-check.md](../research/11-sources-check.md); файл `backend/seed/sources.yaml` уже создан.
+
+### FR-008 · Ограничение первичной загрузки
+**Must · F-01, F-11 · итерация 1**
+
+Многие фиды содержат всю историю публикаций (OpenAI News — 1400+ записей, Hugging Face — 900+, см. [11-sources-check.md](../research/11-sources-check.md)). Без ограничения первый сбор создаст тысячи статей и израсходует суточную квоту LLM.
+
+При первом успешном сборе источника (`last_success_at IS NULL`) или после смены его URL у источника фиксируется `backfill_cutoff_at = now − initial_backfill_days` (по умолчанию 3 дня). Во всех сборах записи с `published_at < backfill_cutoff_at` пропускаются (не сохраняются и не считаются ошибкой; их число пишется в `fetch_run.skipped_old`). При первом сборе дополнительно сохраняется не более `initial_backfill_max_items` (30) самых свежих записей. Записи первичной загрузки не порождают алертов (`fetched_at` в первом цикле источника) и ставятся в очередь LLM с наименьшим приоритетом.
+
+AC:
+1. Первый сбор фида с 1434 записями сохраняет ≤ 30 записей, все не старше 3 дней.
+2. Повторный сбор того же фида не добавляет старые записи, отброшенные в первый раз.
+3. Записи первого сбора не вызывают алертов.
+4. Смена URL источника сбрасывает `backfill_cutoff_at`.
+
 ---
 
 ## 4.2 Дедупликация (F-02)
@@ -568,7 +583,7 @@ AC: агрегат за день равен сумме записей `llm_call`
 ### FR-110 · Сбор вакансий
 **Must · F-12 · итерация 1 (RSS), 2 (JSON API, LLM-извлечение)**
 
-Источники категории `jobs`: RSS (We Work Remotely, RemoteOK, Himalayas RSS) и JSON API через адаптеры (Himalayas `/jobs/api`, пагинация `offset/limit≤20`; RemoteOK `/api`). Адаптер — класс с интерфейсом `fetch() -> list[RawJob]`, регистрируемый по `source.adapter`. Механика ошибок/статусов — как в FR-001…FR-003.
+Источники категории `jobs`: RSS (We Work Remotely; Himalayas RSS — запасной канал) и JSON API через адаптеры (Himalayas `/jobs/api` — пагинация курсором `cursor`/`nextCursor`, `offset` устарел; RemoteOK `/api` — RSS RemoteOK отключён, 410 Gone). Для Himalayas поля `seniority`, `employmentType`, зарплата берутся из API (`field_origin=provided`), LLM-извлечение для них не вызывается — экономия квоты (A-10). Адаптер — класс с интерфейсом `fetch() -> list[RawJob]`, регистрируемый по `source.adapter`. Механика ошибок/статусов — как в FR-001…FR-003.
 
 **ASSUMPTION (A-22):** условия использования API вакансионных досок не подтверждены; каждый источник включается после ручной проверки ToS (поле `tos_checked_at`). Российские доски не подключаются (A-06).
 
@@ -629,9 +644,11 @@ AC:
 ### FR-117 · Атрибуция источника вакансии
 **Must · F-12 · итерация 1**
 
-Каждая карточка вакансии (API, UI, Telegram) содержит название площадки и ссылку на оригинал (требование WWR, Himalayas).
+Каждая карточка вакансии (API, UI, Telegram) содержит название площадки и ссылку на оригинал (требование WWR, Himalayas, Remote OK). Условия Remote OK API: ссылка ведёт на страницу вакансии на Remote OK, **без `rel="nofollow"`** и без `noreferrer` (площадка должна видеть переход), источник называется «Remote OK», логотип не используется. Поэтому для ссылок на вакансии в UI — `rel="noopener"` (не `noopener noreferrer`, как для статей в FR-205); логотипы компаний и площадок из API не отображаются.
 
-AC: поле `sources[].name` и `sources[].url` не пустые для любой вакансии.
+AC:
+1. Поле `sources[].name` и `sources[].url` не пустые для любой вакансии.
+2. Ссылки на вакансии в UI имеют `rel="noopener"` без `nofollow`/`noreferrer` (проверка в frontend-тесте).
 
 ---
 
@@ -790,6 +807,7 @@ AC:
 |---|---|---|
 | `fetch_interval_min` (по умолч. для новых источников) | 60 | FR-001 |
 | `fetch_concurrency` | 5 | FR-001 |
+| `initial_backfill_days` / `initial_backfill_max_items` | 3 / 30 | FR-008 |
 | `fetch_timeout_s` / `fetch_max_bytes` / `fetch_max_redirects` | 20 / 5 242 880 / 5 | FR-002 |
 | `source_degraded_after` / `source_disabled_after` | 3 / 10 | FR-003 |
 | `dedup_l1_window_days` | 30 | FR-010 |

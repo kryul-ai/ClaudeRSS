@@ -645,6 +645,7 @@ components:
         error_count: {type: integer}
         last_error: {type: [string, 'null']}
         tos_checked_at: {type: [string, 'null'], format: date-time}
+        backfill_cutoff_at: {type: [string, 'null'], format: date-time}
         notes: {type: [string, 'null']}
         created_at: {type: string, format: date-time}
     SourceCreate:
@@ -711,6 +712,7 @@ components:
         new_items: {type: integer}
         duplicates: {type: integer}
         blocked: {type: integer}
+        skipped_old: {type: integer, description: 'Записи старше backfill_cutoff_at (FR-008)'}
         duration_ms: {type: [integer, 'null']}
         error_code: {type: [string, 'null']}
         error: {type: [string, 'null']}
@@ -920,6 +922,8 @@ components:
         fetch_interval_min: {type: integer, minimum: 15, maximum: 1440}
         fetch_concurrency: {type: integer, minimum: 1, maximum: 20}
         fetch_timeout_s: {type: integer, minimum: 5, maximum: 120}
+        initial_backfill_days: {type: integer, minimum: 0, maximum: 90}
+        initial_backfill_max_items: {type: integer, minimum: 0, maximum: 500}
         source_degraded_after: {type: integer, minimum: 1}
         source_disabled_after: {type: integer, minimum: 2}
         dedup_l1_window_days: {type: integer, minimum: 1, maximum: 90}

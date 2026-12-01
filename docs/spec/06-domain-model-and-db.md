@@ -151,6 +151,8 @@ stateDiagram-v2
 | last_error | TEXT | NULL | |
 | last_error_at | DATETIME | NULL | |
 | tos_checked_at | DATETIME | NULL | Для `category=jobs` (FR-110) |
+| backfill_cutoff_at | DATETIME | NULL | Граница первичной загрузки (FR-008) |
+| api_cursor | TEXT | NULL | Курсор пагинации API-адаптера (Himalayas) |
 | notes | TEXT | NULL | |
 | created_at, updated_at, deleted_at | DATETIME | | |
 
@@ -165,7 +167,7 @@ stateDiagram-v2
 | started_at, finished_at | DATETIME | |
 | status | TEXT | CHECK IN (`running`,`success`,`not_modified`,`error`) |
 | http_status | INTEGER | NULL |
-| new_items, duplicates, blocked | INTEGER | DEFAULT 0 |
+| new_items, duplicates, blocked, skipped_old | INTEGER | DEFAULT 0 |
 | duration_ms | INTEGER | NULL |
 | error_code | TEXT | NULL (`timeout`, `http_error`, `parse_error`, `response_too_large`, `too_many_redirects`, `forbidden_address`, `adapter_error`) |
 | error | TEXT | NULL |

@@ -162,21 +162,23 @@ class LlmGateway(Protocol):
 - Автообнаружение фида в HTML-странице для предпросмотра (FR-043).
 - Seed-каталог — [08-sources-catalog.md](../research/08-sources-catalog.md) → `backend/seed/sources.yaml` (FR-007).
 
-**ASSUMPTION (A-04):** стартовый каталог — из 08-sources-catalog.md; все URL проверяются на живость в итерации 1 (задача T1.10); источники «проверить наличие RSS» (Anthropic, OpenAI, DeepMind, The Gradient, Import AI, Azure Architecture) импортируются выключенными, пока URL не подтверждён. Скрейпинг HTML-страниц без RSS не выполняется (A-05).
+**ASSUMPTION (A-04):** стартовый каталог — из 08-sources-catalog.md. Живость проверена 2026-12-02 ([11-sources-check.md](../research/11-sources-check.md)); результат — [`backend/seed/sources.yaml`](../../backend/seed/sources.yaml): 19 источников, из них 13 новостных включены; High Scalability (не обновляется с 2024-05) и arXiv (объём) выключены, Anthropic не включён (нет RSS). Скрейпинг HTML-страниц без RSS не выполняется (A-05).
 
-Особенности источников:
+Особенности источников (по результатам проверки):
 | Источник | Особенность | Решение |
 |---|---|---|
-| Hacker News (hnrss.org) | Смешанная тематика | `mixed_category=true`; категория уточняется LLM (FR-031); для ИИ — keep-правило по ключевым словам |
-| arXiv cs.AI / cs.LG | Высокий объём (сотни/день) | Seed keep-правило (FR-024, выключено по умолчанию), интервал 360 мин |
-| Блоги вендоров (AWS и др.) | Низкая частота | Интервал 120–360 мин |
+| Hacker News (hnrss.org) | Смешанная тематика; `frontpage?points=…` и запросы с `OR` стабильно отдают 502 | Широкие фиды (`newest?points=100`, `newest?q=LLM&points=50`) + отбор нашими правилами; `mixed_category=true`, категория уточняется LLM (FR-031) |
+| OpenAI, Hugging Face, DeepMind | Фид содержит всю историю (100–1400+ записей) | Ограничение первичной загрузки (FR-008) |
+| arXiv cs.AI / cs.LG | ~870 записей в сутки на категорию | Выключен по умолчанию (A-10); включать вместе с keep-правилом (FR-024) |
+| OpenAI, Azure | Нет ETag/Last-Modified | Только дедуп по guid (FR-010) |
+| Блоги вендоров, рассылки | Низкая частота | Интервал 360–1440 мин |
 
 ### 8.4.2 Вакансии
 | Площадка | Канал | Адаптер | Условия |
 |---|---|---|---|
 | We Work Remotely | RSS `…/categories/remote-programming-jobs.rss` | `rss` + маппер WWR (заголовок вида «Company: Title») | Атрибуция обязательна |
-| RemoteOK | RSS `remote-jobs.rss`; JSON `/api` | `remoteok` (JSON; первый элемент массива — legal notice, пропускается) | Проверить ToS; атрибуция |
-| Himalayas | RSS `himalayas.app/jobs/rss`; JSON API (`offset`, `limit ≤ 20`) | `himalayas` | Не передавать вакансии на сторонние сайты (личное использование — допустимо); данные обновляются раз в 24 ч → интервал 360–720 мин |
+| Remote OK | JSON `/api` (RSS отключён — 410 Gone) | `remoteok` (первый элемент массива — legal notice, пропускается; поля `position, company, tags, salary_min/max, location, epoch, url, apply_url`) | Ссылка на вакансию на Remote OK без `nofollow`, упоминание «Remote OK», без логотипа — иначе блокировка API (FR-117) |
+| Himalayas | JSON API `/jobs/api` (основной), RSS `jobs/rss` (запасной) | `himalayas` (пагинация `cursor`/`nextCursor`, `offset` устарел; поля `seniority, employmentType, minSalary, maxSalary, currency, salaryPeriod, locationRestrictions, categories`) | Не передавать вакансии на сторонние сайты (личное использование — допустимо); данные обновляются раз в 24 ч → интервал 720 мин |
 
 **ASSUMPTION (A-22):** условия использования не подтверждены; включение источника вакансий требует заполненного `tos_checked_at` (FR-110).
 **ASSUMPTION (A-06):** hh.ru, Habr Career, getmatch не подключаются в этой версии.
