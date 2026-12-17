@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лента</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #fff7f8; color: #1c1917; }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
+  .when, .empty { color: #57534e; }
+  .tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+  input, button { font: inherit; border-radius: 999px; border: 1px solid #fecdd3; padding: 0.35rem 0.8rem; background: #fff; }
+  button[aria-pressed="true"] { background: #e11d48; color: #fff; border-color: transparent; }
+  article { background: #fff; border: 1px solid #fecdd3; border-radius: 1rem; padding: 1rem 1.1rem; margin: 0 0 0.8rem; }
+  .meta { display: flex; gap: 0.5rem; align-items: center; color: #57534e; font-size: 0.8rem; }
+  .cat { background: #e11d48; color: #fff; border-radius: 999px; padding: 0.1rem 0.5rem; }
+  h2 { font-size: 1.05rem; margin: 0.4rem 0; }
+  a { color: inherit; }
+  .excerpt { margin: 0.3rem 0; line-height: 1.45; }
+  .source { color: #be123c; font-weight: 600; font-size: 0.8rem; }
+  .dup { color: #92400e; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Лента</h1>
+  <p class="when" id="when"></p>
+  <div class="tools">
+    <input id="query" type="search" placeholder="Поиск" aria-label="Поиск">
+    <span id="filters"></span>
+  </div>
+  <p class="empty" id="empty" hidden>Ничего не найдено</p>
+  <div id="list"></div>
+  <section id="failures" hidden>
+    <h2>Не прочитаны</h2>
+    <ul id="failure-list"></ul>
+  </section>
+</main>
+<script src="news.js"></script>
+<script>
+  const LABELS = { architecture: "Архитектура", ai: "ИИ", jobs: "Вакансии", other: "Прочее" };
+  const URL_RE = /\bhttps?:\/\/\S+/g;
+  const SERVICE_RE = /\b(?:article url|comments url):|\bpoints:\s*\d+|#\s*comments:\s*\d+/gi;
+
+  const when = document.getElementById("when");
+  const list = document.getElementById("list");
+  const empty = document.getElementById("empty");
+  const query = document.getElementById("query");
+  const filters = document.getElementById("filters");
+  const failures = document.getElementById("failures");
+  const failureList = document.getElementById("failure-list");
+
+  let category = "all";
+  let feed = null;
+
+  function readable(text) {
+    if (!text) return "";
+    const cleaned = text.replace(URL_RE, " ").replace(SERVICE_RE, " ").replace(/\s+/g, " ").trim();
+    return cleaned.length >= 40 ? cleaned : "";
+  }
+
+  function stamp(value) {
+    return new Date(value).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" });
+  }
+
+  function show(data) {
+    feed = data;
+    const items = data.items || [];
+    when.textContent = data.generated_at ? "Собрано " + stamp(data.generated_at) + " МСК" : "Снимка ещё нет";
+    const categories = ["all", ...new Set(items.map((item) => item.category))];
+    filters.replaceChildren();
+    for (const value of categories) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = value === "all" ? "Все" : (LABELS[value] || value);
+      button.setAttribute("aria-pressed", value === category ? "true" : "false");
+      button.addEventListener("click", () => {
+        category = value;
+        show(data);
+      });
+      filters.appendChild(button);
+    }
+
+    const needle = query.value.trim().toLowerCase();
+    const visible = items.filter((item) => {
+      if (category !== "all" && item.category !== category) return false;
+      if (!needle) return true;
+      return [item.title, item.excerpt, item.source].join(" ").toLowerCase().includes(needle);
+    });
+
+    list.replaceChildren();
+    empty.hidden = visible.length > 0;
+    for (const item of visible) {
+      const article = document.createElement("article");
+      const meta = document.createElement("p");
+      meta.className = "meta";
+      const chip = document.createElement("span");
+      chip.className = "cat";
+      chip.textContent = LABELS[item.category] || item.category;
+      const time = document.createElement("time");
+      time.dateTime = item.published_at;
+      time.textContent = stamp(item.published_at);
+      meta.append(chip, time);
+
+      const heading = document.createElement("h2");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.title;
+      heading.append(link);
+
+      article.append(meta, heading);
+      const text = readable(item.excerpt);
+      if (text) {
+        const excerpt = document.createElement("p");
+        excerpt.className = "excerpt";
+        excerpt.textContent = text;
+        article.append(excerpt);
+      }
+      const source = document.createElement("p");
+      source.className = "source";
+      source.textContent = item.source;
+      if (item.duplicates > 0) {
+        const dup = document.createElement("span");
+        dup.className = "dup";
+        dup.textContent = " +" + item.duplicates;
+        source.append(dup);
+      }
+      article.append(source);
+      list.append(article);
+    }
+
+    failureList.replaceChildren();
+    const problems = data.failures || [];
+    failures.hidden = problems.length === 0;
+    for (const line of problems) {
+      const li = document.createElement("li");
+      li.textContent = line;
+      failureList.append(li);
+    }
+  }
+
+  function missing() {
+    when.textContent = "Файла с новостями нет. Сначала соберите ленту командой из каталога backend: uv run python -m app.snapshot";
+  }
+
+  query.addEventListener("input", () => {
+    if (feed) show(feed);
+  });
+
+  if (window.NEWS) {
+    show(window.NEWS);
+  } else {
+    fetch("news.json")
+      .then((response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.json();
+      })
+      .then(show)
+      .catch(missing);
+  }
+</script>
+</body>
+</html>
