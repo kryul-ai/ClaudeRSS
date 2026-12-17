@@ -5,33 +5,140 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Лента</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #fff7f8; color: #1c1917; }
-  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-  h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
-  .when, .empty { color: #57534e; }
-  .tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
-  input, button { font: inherit; border-radius: 999px; border: 1px solid #fecdd3; padding: 0.35rem 0.8rem; background: #fff; }
-  button[aria-pressed="true"] { background: #e11d48; color: #fff; border-color: transparent; }
-  article { background: #fff; border: 1px solid #fecdd3; border-radius: 1rem; padding: 1rem 1.1rem; margin: 0 0 0.8rem; }
-  .meta { display: flex; gap: 0.5rem; align-items: center; color: #57534e; font-size: 0.8rem; }
-  .cat { background: #e11d48; color: #fff; border-radius: 999px; padding: 0.1rem 0.5rem; }
-  h2 { font-size: 1.05rem; margin: 0.4rem 0; }
-  a { color: inherit; }
-  .excerpt { margin: 0.3rem 0; line-height: 1.45; }
-  .source { color: #be123c; font-weight: 600; font-size: 0.8rem; }
-  .dup { color: #92400e; font-weight: 600; }
+  :root {
+    --ink: #1e1b4b;
+    --muted: #57534e;
+    --ai: #7c3aed;
+    --architecture: #0f766e;
+    --jobs: #c2410c;
+    --other: #1d4ed8;
+  }
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(ellipse at 0% 0%, #fde68a 0%, transparent 46%),
+      radial-gradient(ellipse at 100% 0%, #ddd6fe 0%, transparent 42%),
+      radial-gradient(ellipse at 80% 100%, #99f6e4 0%, transparent 40%),
+      #fff7ed;
+  }
+  main { max-width: 76rem; margin: 0 auto; padding: 1.75rem 1.25rem 4rem; }
+  h1 {
+    margin: 0;
+    font-size: 2.1rem;
+    letter-spacing: -0.03em;
+    background: linear-gradient(100deg, var(--ai), #e11d48 55%, #f59e0b);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .when, .count, .empty, .more { color: var(--muted); }
+  .count { margin: 0.35rem 0 0; font-weight: 650; }
+  .tools { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 1rem 0 1.15rem; }
+  input, button { font: inherit; }
+  input {
+    flex: 1 1 14rem;
+    min-width: 12rem;
+    border: 2px solid #c4b5fd;
+    border-radius: 999px;
+    padding: 0.5rem 0.95rem;
+    background: #fff;
+    color: var(--ink);
+  }
+  input:focus { outline: 3px solid #ddd6fe; border-color: var(--ai); }
+  #filters { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  button {
+    border-radius: 999px;
+    border: 2px solid transparent;
+    padding: 0.35rem 0.85rem;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid #c4b5fd; }
+  .filter-all { border-color: #a78bfa; }
+  .filter-ai { border-color: #c4b5fd; color: var(--ai); }
+  .filter-architecture { border-color: #99f6e4; color: var(--architecture); }
+  .filter-jobs { border-color: #fdba74; color: var(--jobs); }
+  .filter-other { border-color: #93c5fd; color: var(--other); }
+  button[aria-pressed="true"].filter-all { background: #6d28d9; color: #fff; }
+  button[aria-pressed="true"].filter-ai { background: var(--ai); color: #fff; }
+  button[aria-pressed="true"].filter-architecture { background: var(--architecture); color: #fff; }
+  button[aria-pressed="true"].filter-jobs { background: var(--jobs); color: #fff; }
+  button[aria-pressed="true"].filter-other { background: var(--other); color: #fff; }
+  #list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    align-items: stretch;
+  }
+  @media (min-width: 720px) {
+    #list { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 1100px) {
+    #list { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  article {
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border-radius: 1.15rem;
+    padding: 0.95rem 1.05rem 0.9rem;
+    box-shadow: 0 12px 28px rgba(76, 29, 149, 0.08);
+    border-top: 5px solid var(--accent);
+  }
+  .card-ai { --accent: var(--ai); }
+  .card-architecture { --accent: var(--architecture); }
+  .card-jobs { --accent: var(--jobs); }
+  .card-other { --accent: var(--other); }
+  .meta { display: flex; gap: 0.5rem; align-items: center; margin: 0; color: var(--muted); font-size: 0.78rem; }
+  .cat { color: #fff; background: var(--accent); border-radius: 999px; padding: 0.12rem 0.55rem; font-weight: 700; }
+  h2 {
+    font-size: 1.02rem;
+    line-height: 1.35;
+    margin: 0.5rem 0 0.35rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
+  a:hover { color: var(--accent); }
+  .excerpt {
+    margin: 0;
+    line-height: 1.45;
+    color: #44403c;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .source { margin: auto 0 0; padding-top: 0.7rem; color: var(--accent); font-weight: 750; font-size: 0.8rem; }
+  .dup { color: #9a3412; }
+  .more { text-align: center; margin: 1.25rem 0 0; font-weight: 650; }
+  #failures {
+    margin-top: 2rem;
+    background: #fff7ed;
+    border: 2px solid #fdba74;
+    border-radius: 1rem;
+    padding: 0.9rem 1.1rem;
+  }
+  #failures h2 { margin: 0 0 0.4rem; font-size: 1rem; color: var(--jobs); display: block; -webkit-line-clamp: unset; overflow: visible; }
 </style>
 </head>
 <body>
 <main>
   <h1>Лента</h1>
   <p class="when" id="when"></p>
+  <p class="count" id="count"></p>
   <div class="tools">
     <input id="query" type="search" placeholder="Поиск" aria-label="Поиск">
     <span id="filters"></span>
   </div>
   <p class="empty" id="empty" hidden>Ничего не найдено</p>
   <div id="list"></div>
+  <p class="more" id="more" hidden>Дальше при прокрутке</p>
   <section id="failures" hidden>
     <h2>Не прочитаны</h2>
     <ul id="failure-list"></ul>
@@ -40,12 +147,16 @@
 <script src="news.js"></script>
 <script>
   const LABELS = { architecture: "Архитектура", ai: "ИИ", jobs: "Вакансии", other: "Прочее" };
+  const TONE = { architecture: "architecture", ai: "ai", jobs: "jobs", other: "other" };
+  const PAGE = 24;
   const URL_RE = /\bhttps?:\/\/\S+/g;
   const SERVICE_RE = /\b(?:article url|comments url):|\bpoints:\s*\d+|#\s*comments:\s*\d+/gi;
 
   const when = document.getElementById("when");
+  const count = document.getElementById("count");
   const list = document.getElementById("list");
   const empty = document.getElementById("empty");
+  const more = document.getElementById("more");
   const query = document.getElementById("query");
   const filters = document.getElementById("filters");
   const failures = document.getElementById("failures");
@@ -53,6 +164,8 @@
 
   let category = "all";
   let feed = null;
+  let shown = PAGE;
+  let rendered = 0;
 
   function readable(text) {
     if (!text) return "";
@@ -64,74 +177,118 @@
     return new Date(value).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" });
   }
 
-  function show(data) {
-    feed = data;
-    const items = data.items || [];
-    when.textContent = data.generated_at ? "Собрано " + stamp(data.generated_at) + " МСК" : "Снимка ещё нет";
+  function tone(value) {
+    return TONE[value] || "other";
+  }
+
+  function filteredItems() {
+    const items = (feed && feed.items) || [];
+    const needle = query.value.trim().toLowerCase();
+    return items.filter((item) => {
+      if (category !== "all" && item.category !== category) return false;
+      if (!needle) return true;
+      return [item.title, item.excerpt, item.source].join(" ").toLowerCase().includes(needle);
+    });
+  }
+
+  function card(item) {
+    const kind = tone(item.category);
+    const article = document.createElement("article");
+    article.className = "card-" + kind;
+
+    const meta = document.createElement("p");
+    meta.className = "meta";
+    const chip = document.createElement("span");
+    chip.className = "cat";
+    chip.textContent = LABELS[item.category] || item.category;
+    const time = document.createElement("time");
+    time.dateTime = item.published_at;
+    time.textContent = stamp(item.published_at);
+    meta.append(chip, time);
+
+    const heading = document.createElement("h2");
+    const link = document.createElement("a");
+    link.href = item.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = item.title;
+    heading.append(link);
+
+    article.append(meta, heading);
+    const text = readable(item.excerpt);
+    if (text) {
+      const excerpt = document.createElement("p");
+      excerpt.className = "excerpt";
+      excerpt.textContent = text;
+      article.append(excerpt);
+    }
+    const source = document.createElement("p");
+    source.className = "source";
+    source.textContent = item.source;
+    if (item.duplicates > 0) {
+      const dup = document.createElement("span");
+      dup.className = "dup";
+      dup.textContent = " +" + item.duplicates;
+      source.append(dup);
+    }
+    article.append(source);
+    return article;
+  }
+
+  function paint() {
+    const visible = filteredItems();
+    const slice = visible.slice(0, shown);
+    empty.hidden = visible.length > 0;
+    if (rendered > 0 && rendered < slice.length && list.childElementCount === rendered) {
+      for (let index = rendered; index < slice.length; index += 1) list.append(card(slice[index]));
+    } else {
+      const fragment = document.createDocumentFragment();
+      for (const item of slice) fragment.append(card(item));
+      list.replaceChildren(fragment);
+    }
+    rendered = slice.length;
+    more.hidden = slice.length >= visible.length;
+    count.textContent = visible.length ? "Показано " + slice.length + " из " + visible.length : "";
+  }
+
+  function ensureFilled() {
+    paint();
+    const total = filteredItems().length;
+    if (shown >= total || more.hidden) return;
+    if (more.getBoundingClientRect().top <= window.innerHeight + 600) {
+      shown += PAGE;
+      ensureFilled();
+    }
+  }
+
+  function reset() {
+    shown = PAGE;
+    rendered = 0;
+    ensureFilled();
+  }
+
+  function paintFilters(items) {
     const categories = ["all", ...new Set(items.map((item) => item.category))];
     filters.replaceChildren();
     for (const value of categories) {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "filter-" + (value === "all" ? "all" : tone(value));
+      button.dataset.category = value;
       button.textContent = value === "all" ? "Все" : (LABELS[value] || value);
       button.setAttribute("aria-pressed", value === category ? "true" : "false");
       button.addEventListener("click", () => {
         category = value;
-        show(data);
+        for (const other of filters.querySelectorAll("button")) {
+          other.setAttribute("aria-pressed", other.dataset.category === category ? "true" : "false");
+        }
+        reset();
       });
-      filters.appendChild(button);
+      filters.append(button);
     }
+  }
 
-    const needle = query.value.trim().toLowerCase();
-    const visible = items.filter((item) => {
-      if (category !== "all" && item.category !== category) return false;
-      if (!needle) return true;
-      return [item.title, item.excerpt, item.source].join(" ").toLowerCase().includes(needle);
-    });
-
-    list.replaceChildren();
-    empty.hidden = visible.length > 0;
-    for (const item of visible) {
-      const article = document.createElement("article");
-      const meta = document.createElement("p");
-      meta.className = "meta";
-      const chip = document.createElement("span");
-      chip.className = "cat";
-      chip.textContent = LABELS[item.category] || item.category;
-      const time = document.createElement("time");
-      time.dateTime = item.published_at;
-      time.textContent = stamp(item.published_at);
-      meta.append(chip, time);
-
-      const heading = document.createElement("h2");
-      const link = document.createElement("a");
-      link.href = item.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = item.title;
-      heading.append(link);
-
-      article.append(meta, heading);
-      const text = readable(item.excerpt);
-      if (text) {
-        const excerpt = document.createElement("p");
-        excerpt.className = "excerpt";
-        excerpt.textContent = text;
-        article.append(excerpt);
-      }
-      const source = document.createElement("p");
-      source.className = "source";
-      source.textContent = item.source;
-      if (item.duplicates > 0) {
-        const dup = document.createElement("span");
-        dup.className = "dup";
-        dup.textContent = " +" + item.duplicates;
-        source.append(dup);
-      }
-      article.append(source);
-      list.append(article);
-    }
-
+  function showFailures(data) {
     failureList.replaceChildren();
     const problems = data.failures || [];
     failures.hidden = problems.length === 0;
@@ -142,13 +299,29 @@
     }
   }
 
+  function show(data) {
+    feed = data;
+    const items = data.items || [];
+    when.textContent = data.generated_at ? "Собрано " + stamp(data.generated_at) + " МСК" : "Снимка ещё нет";
+    paintFilters(items);
+    showFailures(data);
+    reset();
+  }
+
   function missing() {
     when.textContent = "Файла с новостями нет. Сначала соберите ленту командой из каталога backend: uv run python -m app.snapshot";
   }
 
   query.addEventListener("input", () => {
-    if (feed) show(feed);
+    if (feed) reset();
   });
+
+  new IntersectionObserver((entries) => {
+    if (!feed || !entries.some((entry) => entry.isIntersecting)) return;
+    if (shown >= filteredItems().length) return;
+    shown += PAGE;
+    ensureFilled();
+  }, { rootMargin: "600px" }).observe(more);
 
   if (window.NEWS) {
     show(window.NEWS);
