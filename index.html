@@ -6,32 +6,26 @@
 <title>Лента</title>
 <style>
   :root {
-    --ink: #1e1b4b;
-    --muted: #57534e;
-    --ai: #7c3aed;
+    --ink: #0f2744;
+    --muted: #4b6275;
+    --ai: #1d4ed8;
     --architecture: #0f766e;
-    --jobs: #c2410c;
-    --other: #1d4ed8;
+    --jobs: #0369a1;
+    --other: #334155;
+    --sea: #f3f8fb;
   }
   body {
     margin: 0;
     font-family: system-ui, sans-serif;
     color: var(--ink);
-    background:
-      radial-gradient(ellipse at 0% 0%, #fde68a 0%, transparent 46%),
-      radial-gradient(ellipse at 100% 0%, #ddd6fe 0%, transparent 42%),
-      radial-gradient(ellipse at 80% 100%, #99f6e4 0%, transparent 40%),
-      #fff7ed;
+    background: #fdeef4;
   }
   main { max-width: 76rem; margin: 0 auto; padding: 1.75rem 1.25rem 4rem; }
   h1 {
     margin: 0;
     font-size: 2.1rem;
     letter-spacing: -0.03em;
-    background: linear-gradient(100deg, var(--ai), #e11d48 55%, #f59e0b);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--ink);
   }
   .when, .count, .empty, .more { color: var(--muted); }
   .count { margin: 0.35rem 0 0; font-weight: 650; }
@@ -40,13 +34,13 @@
   input {
     flex: 1 1 14rem;
     min-width: 12rem;
-    border: 2px solid #c4b5fd;
+    border: 2px solid #b7d0e0;
     border-radius: 999px;
     padding: 0.5rem 0.95rem;
     background: #fff;
     color: var(--ink);
   }
-  input:focus { outline: 3px solid #ddd6fe; border-color: var(--ai); }
+  input:focus { outline: 3px solid #d3e7f2; border-color: var(--ai); }
   #filters { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   button {
     border-radius: 999px;
@@ -56,13 +50,13 @@
     color: var(--ink);
     cursor: pointer;
   }
-  button:focus-visible { outline: 3px solid #c4b5fd; }
-  .filter-all { border-color: #a78bfa; }
-  .filter-ai { border-color: #c4b5fd; color: var(--ai); }
+  button:focus-visible { outline: 3px solid #b7d0e0; }
+  .filter-all { border-color: #9ec0d6; }
+  .filter-ai { border-color: #bfdbfe; color: var(--ai); }
   .filter-architecture { border-color: #99f6e4; color: var(--architecture); }
-  .filter-jobs { border-color: #fdba74; color: var(--jobs); }
-  .filter-other { border-color: #93c5fd; color: var(--other); }
-  button[aria-pressed="true"].filter-all { background: #6d28d9; color: #fff; }
+  .filter-jobs { border-color: #bae6fd; color: var(--jobs); }
+  .filter-other { border-color: #cbd5e1; color: var(--other); }
+  button[aria-pressed="true"].filter-all { background: var(--ink); color: #fff; }
   button[aria-pressed="true"].filter-ai { background: var(--ai); color: #fff; }
   button[aria-pressed="true"].filter-architecture { background: var(--architecture); color: #fff; }
   button[aria-pressed="true"].filter-jobs { background: var(--jobs); color: #fff; }
@@ -85,7 +79,7 @@
     background: #fff;
     border-radius: 1.15rem;
     padding: 0.95rem 1.05rem 0.9rem;
-    box-shadow: 0 12px 28px rgba(76, 29, 149, 0.08);
+    box-shadow: 0 12px 28px rgba(15, 39, 68, 0.08);
     border-top: 5px solid var(--accent);
   }
   .card-ai { --accent: var(--ai); }
@@ -108,19 +102,19 @@
   .excerpt {
     margin: 0;
     line-height: 1.45;
-    color: #44403c;
+    color: #3d4f5f;
     display: -webkit-box;
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
   .source { margin: auto 0 0; padding-top: 0.7rem; color: var(--accent); font-weight: 750; font-size: 0.8rem; }
-  .dup { color: #9a3412; }
+  .dup { color: #0e7490; }
   .more { text-align: center; margin: 1.25rem 0 0; font-weight: 650; }
   #failures {
     margin-top: 2rem;
-    background: #fff7ed;
-    border: 2px solid #fdba74;
+    background: #f3f8fb;
+    border: 2px solid #b7d4e4;
     border-radius: 1rem;
     padding: 0.9rem 1.1rem;
   }
